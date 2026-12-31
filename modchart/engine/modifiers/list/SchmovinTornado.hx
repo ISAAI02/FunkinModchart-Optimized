@@ -4,8 +4,15 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class SchmovinTornado extends Modifier {
+	var tornadoID:Int;
+
+	public function new(pf) {
+		super(pf);
+		tornadoID = findID('schmovinTornado');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		final tord = getPercent('schmovinTornado', params.player);
+		final tord = getUnsafe(tornadoID, params.player);
 
 		if (tord == 0)
 			return curPos;

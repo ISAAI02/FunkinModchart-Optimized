@@ -8,47 +8,48 @@ import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
 class ReceptorScroll extends Modifier {
+	var recScrollID:Int;
+
+	public function new(pf) {
+		super(pf);
+		recScrollID = findID('receptorScroll');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		final perc = getPercent('receptorScroll', params.player);
+		final perc = getUnsafe(recScrollID, params.player);
 
 		if (perc == 0)
 			return curPos;
 
 		final moveSpeed = Adapter.instance.getCurrentCrochet() * 4;
+		final diff = -params.distance;
+		final songTime = Adapter.instance.getSongPosition();
+		final vDiff = -(diff - songTime) / moveSpeed;
+		final reversed = Math.floor(vDiff) % 2 == 0;
 
-		var diff = -params.distance;
-		var songTime = Adapter.instance.getSongPosition();
-		var vDiff = -(diff - songTime) / moveSpeed;
-		var reversed = Math.floor(vDiff) % 2 == 0;
+		final startY = curPos.y;
+		final revPerc = reversed ? 1 - vDiff % 1 : vDiff % 1;
+		final upscrollOffset = 50;
+		final downscrollOffset = HEIGHT - 150;
 
-		var startY = curPos.y;
-		var revPerc = reversed ? 1 - vDiff % 1 : vDiff % 1;
-		// haha perc 30
-		var upscrollOffset = 50;
-		var downscrollOffset = HEIGHT - 150;
-
-		var endY = upscrollOffset + ((downscrollOffset - ARROW_SIZEDIV2) * revPerc) + ARROW_SIZEDIV2;
+		final endY = upscrollOffset + ((downscrollOffset - ARROW_SIZEDIV2) * revPerc) + ARROW_SIZEDIV2;
 
 		curPos.y = FlxMath.lerp(startY, endY, perc);
 		return curPos;
 	}
 
 	override public function visuals(data:VisualParameters, params:ModifierParameters):VisualParameters {
-		final perc = getPercent('receptorScroll', params.player);
+		final perc = getUnsafe(recScrollID, params.player);
 		if (perc == 0)
 			return data;
 
 		final moveSpeed = Adapter.instance.getCurrentCrochet() * 4;
-		var songTime = Adapter.instance.getSongPosition();
-		var currentCycle = Math.floor(songTime / moveSpeed) % 2;
-		var noteTime = songTime + params.distance;
-		var noteCycle = Math.floor(noteTime / moveSpeed) % 2;
-		
-		if (currentCycle == noteCycle) {
-			data.alpha = 1.0;
-		} else {
-			data.alpha = 0.3;
-		}
+		final songTime = Adapter.instance.getSongPosition();
+		final currentCycle = Math.floor(songTime / moveSpeed) % 2;
+		final noteTime = songTime + params.distance;
+		final noteCycle = Math.floor(noteTime / moveSpeed) % 2;
+
+		data.alpha = (currentCycle == noteCycle) ? 1.0 : 0.3;
 
 		return data;
 	}

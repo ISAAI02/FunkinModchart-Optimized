@@ -4,8 +4,19 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class SchmovinTipsy extends Modifier {
+	var tipsyID:Int;
+
+	public function new(pf) {
+		super(pf);
+		tipsyID = findID('schmovinTipsy');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		curPos.y += sin(params.curBeat / 4 * Math.PI + params.lane) * ARROW_SIZEDIV2 * getPercent('schmovinTipsy', params.player);
+		final perc = getUnsafe(tipsyID, params.player);
+		if (perc == 0)
+			return curPos;
+
+		curPos.y += sin(params.curBeat * 0.25 * Math.PI + params.lane) * ARROW_SIZEDIV2 * perc;
 		return curPos;
 	}
 

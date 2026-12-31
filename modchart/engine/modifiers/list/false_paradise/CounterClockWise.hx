@@ -5,21 +5,35 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
 class CounterClockWise extends Modifier {
+	var ccwID:Int;
+
+	public function new(pf) {
+		super(pf);
+		ccwID = findID('counterClockWise');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var strumTime = params.songTime + params.distance;
-		var centerX = WIDTH * .5;
-		var centerY = HEIGHT * .5;
-		var radiusOffset = ARROW_SIZE * (params.lane - 1.5);
+		final perc = getUnsafe(ccwID, params.player);
+		if (perc == 0)
+			return curPos;
 
-		var crochet = Adapter.instance.getCurrentCrochet();
+		final strumTime = params.songTime + params.distance;
+		final centerX = WIDTH * .5;
+		final centerY = HEIGHT * .5;
+		final radiusOffset = ARROW_SIZE * (params.lane - 1.5);
+		final crochet = Adapter.instance.getCurrentCrochet();
+		final angle = strumTime / crochet * 0.25 * Math.PI;
 
-		var radius = 200 + radiusOffset * cos(strumTime / crochet * .25 / 16 * Math.PI);
-		var outX = centerX + cos(strumTime / crochet / 4 * Math.PI) * radius;
-		var outY = centerY + sin(strumTime / crochet / 4 * Math.PI) * radius;
+		final radius = 200 + radiusOffset * cos(angle * 0.0625);
+		final outX = centerX + cos(angle) * radius;
+		final outY = centerY + sin(angle) * radius;
 
-		return ModchartUtil.lerpVector3D(curPos, new Vector3(outX, outY, 0, 0), getPercent('counterClockWise', params.player));
+		curPos.x += (outX - curPos.x) * perc;
+		curPos.y += (outY - curPos.y) * perc;
+		curPos.z += (0 - curPos.z) * perc;
+		return curPos;
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool
-		return getPercent('counterclockwise', params.player) != 0;
+		return getUnsafe(ccwID, params.player) != 0;
 }

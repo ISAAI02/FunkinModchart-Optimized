@@ -4,11 +4,21 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class SchmovinDrunk extends Modifier {
-	final thtdiv = 1 / 222;
+	static inline final thtdiv:Float = 1 / 222;
+	var drunkID:Int;
+
+	public function new(pf) {
+		super(pf);
+		drunkID = findID('schmovinDrunk');
+	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var phaseShift = params.lane * 0.5 + (params.distance * thtdiv) * Math.PI;
-		curPos.x += sin(params.curBeat * .25 * Math.PI + phaseShift) * ARROW_SIZEDIV2 * getPercent('schmovinDrunk', params.player);
+		final perc = getUnsafe(drunkID, params.player);
+		if (perc == 0)
+			return curPos;
+
+		final phaseShift = params.lane * 0.5 + (params.distance * thtdiv) * Math.PI;
+		curPos.x += sin(params.curBeat * .25 * Math.PI + phaseShift) * ARROW_SIZEDIV2 * perc;
 
 		return curPos;
 	}

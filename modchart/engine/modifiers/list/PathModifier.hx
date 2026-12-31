@@ -45,20 +45,27 @@ class PathModifier extends Modifier {
 			return pos;
 		if (__path_length == 1) {
 			final pathNode = __path[0];
-			return new Vector3(pathNode.x, pathNode.y, pathNode.z);
+			pos.setTo(pathNode.x, pathNode.y, pathNode.z);
+			return pos;
 		}
 
 		final nodeProgress = (__path_length - 1) * Math.min(__pathBound, params.distance) * __boundDiv;
-		final thisNodeIndex = Math.floor(nodeProgress);
+		final rawIdx = Math.floor(nodeProgress);
+		final thisNodeIndex = rawIdx < 0 ? 0 : (rawIdx >= __path_length ? __path_length - 1 : rawIdx);
 		final nextNodeIndex = FlxMath.minInt(thisNodeIndex + 1, __path_length - 1);
 		final nextNodeRatio = nodeProgress - thisNodeIndex;
 
 		final thisNode = __path[thisNodeIndex];
 		final nextNode = __path[nextNodeIndex];
 
-		return pos.interpolate(new Vector3(FlxMath.lerp(thisNode.x, nextNode.x, nextNodeRatio), FlxMath.lerp(thisNode.y, nextNode.y, nextNodeRatio),
-			FlxMath.lerp(thisNode.z, nextNode.z, nextNodeRatio)).add(pathOffset),
-			percent, pos);
+		final tx = FlxMath.lerp(thisNode.x, nextNode.x, nextNodeRatio) + pathOffset.x;
+		final ty = FlxMath.lerp(thisNode.y, nextNode.y, nextNodeRatio) + pathOffset.y;
+		final tz = FlxMath.lerp(thisNode.z, nextNode.z, nextNodeRatio) + pathOffset.z;
+
+		pos.x += (tx - pos.x) * percent;
+		pos.y += (ty - pos.y) * percent;
+		pos.z += (tz - pos.z) * percent;
+		return pos;
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool

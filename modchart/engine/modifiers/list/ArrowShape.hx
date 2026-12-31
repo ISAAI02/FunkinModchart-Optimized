@@ -6,6 +6,8 @@ import modchart.engine.PlayField;
 import modchart.engine.modifiers.list.PathModifier.PathNode;
 
 class ArrowShape extends PathModifier {
+	var shapeID:Int;
+
 	public function new(pf:PlayField) {
 		var path:Array<PathNode> = [];
 
@@ -20,11 +22,12 @@ class ArrowShape extends PathModifier {
 
 		super(pf, path);
 
+		shapeID = findID('arrowshape');
 		pathOffset.setTo(WIDTH * 0.5, HEIGHT * 0.5 + 280, 0);
 	}
 
 	override function render(pos:Vector3, params:ModifierParameters) {
-		var perc = getPercent('arrowshape', params.player);
+		final perc = getUnsafe(shapeID, params.player);
 
 		if (perc == 0)
 			return pos;

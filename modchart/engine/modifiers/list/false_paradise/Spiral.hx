@@ -5,20 +5,39 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
 class Spiral extends Modifier {
-	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var player = params.player;
-		var PI = Math.PI;
-		var centerX = WIDTH * .5;
-		var centerY = HEIGHT * .5;
-		var radiusOffset = -params.distance * .25;
-		var crochet = Adapter.instance.getCurrentCrochet();
-		var radius = radiusOffset + getPercent('spiralDist', player) * params.lane;
-		var outX = centerX + cos(-params.distance / crochet * PI + params.curBeat * (PI * .25)) * radius;
-		var outY = centerY + sin(-params.distance / crochet * PI - params.curBeat * (PI * .25)) * radius;
+	var spiralID:Int;
+	var spiralDistID:Int;
 
-		return ModchartUtil.lerpVector3D(curPos, new Vector3(outX, outY, radius / (centerY * 4) - 1, 0), getPercent('spiral', player));
+	public function new(pf) {
+		super(pf);
+		spiralID = findID('spiral');
+		spiralDistID = findID('spiralDist');
+	}
+
+	override public function render(curPos:Vector3, params:ModifierParameters) {
+		final player = params.player;
+		final perc = getUnsafe(spiralID, player);
+		if (perc == 0)
+			return curPos;
+
+		final PI = Math.PI;
+		final centerX = WIDTH * .5;
+		final centerY = HEIGHT * .5;
+		final radiusOffset = -params.distance * .25;
+		final crochet = Adapter.instance.getCurrentCrochet();
+		final radius = radiusOffset + getUnsafe(spiralDistID, player) * params.lane;
+		final baseAngle = -params.distance / crochet * PI;
+		final beatAngle = params.curBeat * (PI * .25);
+		final outX = centerX + cos(baseAngle + beatAngle) * radius;
+		final outY = centerY + sin(baseAngle - beatAngle) * radius;
+		final outZ = radius / (centerY * 4) - 1;
+
+		curPos.x += (outX - curPos.x) * perc;
+		curPos.y += (outY - curPos.y) * perc;
+		curPos.z += (outZ - curPos.z) * perc;
+		return curPos;
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool
-		return getPercent('spiral', params.player) != 0;
+		return getUnsafe(spiralID, params.player) != 0;
 }
