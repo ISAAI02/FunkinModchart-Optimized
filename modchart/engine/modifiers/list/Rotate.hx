@@ -54,6 +54,9 @@ class Rotate extends Modifier {
 	public function getRotateName():String
 		return 'rotate';
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(_rotXID, player) != 0 || getUnsafe(_rotYID, player) != 0 || getUnsafe(_rotZID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

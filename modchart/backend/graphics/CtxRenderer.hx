@@ -151,6 +151,8 @@ class CtxRenderer {
 		updateAdaptiveSubdivisions();
 
 		count = 0;
+		hasDepthOrder = false;
+		lastZIndex = 0;
 		stats.drawCommands = 0;
 		stats.activeArrows = 0;
 		stats.activeHolds = 0;
@@ -160,10 +162,13 @@ class CtxRenderer {
 
 		final renderPaths = Config.RENDER_ARROW_PATHS;
 		final holdsBehind = Config.HOLDS_BEHIND_STRUM;
+		final frameSongPos = Adapter.instance.getSongPosition();
+		final frameCurBeat = Adapter.instance.getCurrentBeat();
 
 		for (f in 0...playfields.length) {
 			var playfield = playfields[f];
 			ctx = playfield.context;
+			playfield.modifiers.beginFrame(frameSongPos, frameCurBeat);
 
 			// Reset per-frame renderer caches & pools so modifier changes are never stale
 			ctx.arrowRenderer.resetFrameCache();
@@ -242,6 +247,7 @@ class CtxRenderer {
 					}
 				}
 			}
+			playfield.modifiers.endFrame();
 		}
 
 		if (count == 0) {
@@ -249,27 +255,58 @@ class CtxRenderer {
 			return;
 		}
 
-		if (count > 1)
+		if (count > 1 && hasDepthOrder)
 			sortQueue();
 
 		var totalVerts = 0;
 		var i = 0;
+		var lastCam:FlxCamera = null;
+		var lastGraphic:FlxGraphic = null;
+		var lastAA:Bool = false;
+		var lastColored:Bool = false;
+		var lastBlend:BlendMode = null;
+		var lastHasOffsets:Bool = false;
+		var lastShader:FlxShader = null;
+		var activeBatch:FlxDrawTrianglesItem = null;
+		var lastSFx:Float = -999999;
+		var lastSFy:Float = -999999;
+		var cameraBounds:flixel.math.FlxRect = null;
+
 		while (i < count) {
 			var item = queue[i];
 			totalVerts += (item.vertices.length >> 1);
 			final cameras = item.cameras;
 			final sf = item.parent.scrollFactor;
-			for (c in 0...cameras.length) {
+			final camLen = cameras.length;
+			for (c in 0...camLen) {
 				final camera = cameras[c];
-				var dc = camera.startTrianglesBatch(item.graphic, item.antialiasing, item.isColored, item.blend, item.hasColorOffsets, item.shader);
-				@:privateAccess final cameraBounds = camera._bounds.set(camera.viewMarginLeft, camera.viewMarginTop, camera.viewWidth, camera.viewHeight);
-
-				_tmpPoint.set(camera.scroll.x * -sf.x, camera.scroll.y * -sf.y);
+				final camChanged = camera != lastCam;
+				if (camChanged || item.graphic != lastGraphic || item.antialiasing != lastAA || item.isColored != lastColored
+					|| item.blend != lastBlend || item.hasColorOffsets != lastHasOffsets || item.shader != lastShader) {
+					activeBatch = camera.startTrianglesBatch(item.graphic, item.antialiasing, item.isColored, item.blend, item.hasColorOffsets, item.shader);
+					lastGraphic = item.graphic;
+					lastAA = item.antialiasing;
+					lastColored = item.isColored;
+					lastBlend = item.blend;
+					lastHasOffsets = item.hasColorOffsets;
+					lastShader = item.shader;
+				}
+				if (camChanged) {
+					lastCam = camera;
+					@:privateAccess cameraBounds = camera._bounds.set(camera.viewMarginLeft, camera.viewMarginTop, camera.viewWidth, camera.viewHeight);
+					lastSFx = sf.x;
+					lastSFy = sf.y;
+					_tmpPoint.set(camera.scroll.x * -sf.x, camera.scroll.y * -sf.y);
+				} else if (sf.x != lastSFx || sf.y != lastSFy) {
+					lastSFx = sf.x;
+					lastSFy = sf.y;
+					_tmpPoint.set(camera.scroll.x * -sf.x, camera.scroll.y * -sf.y);
+				}
 
 				if (item.color != null)
-					dc.addTriangles(item.vertices, item.indices, item.uvs, emptyVec, _tmpPoint, cameraBounds, item.color);
+					activeBatch.addTriangles(item.vertices, item.indices, item.uvs, emptyVec, _tmpPoint, cameraBounds, item.color);
 				else if (item.colors != null)
-					dc.addGradientTriangles(item.vertices, item.indices, item.uvs, _tmpPoint, cameraBounds, item.colors);
+					activeBatch.addGradientTriangles(item.vertices, item.indices, item.uvs, _tmpPoint, cameraBounds, item.colors);
 			}
 			i++;
 		}
@@ -279,7 +316,14 @@ class CtxRenderer {
 		stats.emitTimeMs = (haxe.Timer.stamp() - tStart) * 1000.0;
 	}
 
+	var hasDepthOrder:Bool = false;
+	var lastZIndex:Int = 0;
+
 	public function append(dc:DrawCommand) {
+		if (count == 0)
+			lastZIndex = dc.zIndex;
+		else if (!hasDepthOrder && dc.zIndex != lastZIndex)
+			hasDepthOrder = true;
 		@:privateAccess
 		if (count >= queue.length)
 			queue.push(ctx.parent.transformCmd(dc));

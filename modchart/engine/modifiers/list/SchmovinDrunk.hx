@@ -23,6 +23,9 @@ class SchmovinDrunk extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(drunkID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

@@ -24,13 +24,13 @@ class AddEvent extends EaseEvent {
 			var progress = (curBeat - startBeat) / (endBeat - startBeat);
 			// maybe we should make it use bound?
 			var out = FlxMath.lerp(entryPerc, entryPerc + addAmount, ease(progress));
-			setModPercent(name, out, player);
+			setModPercentByID(modID, out, player);
 			fired = false;
 		} else if (curBeat >= endBeat) {
 			fired = true;
 
 			// we're using the ease function bc it may dont return 1
-			setModPercent(name, entryPerc + ease(1) * addAmount, player);
+			setModPercentByID(modID, entryPerc + ease(1) * addAmount, player);
 		}
 	}
 }

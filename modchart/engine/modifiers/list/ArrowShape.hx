@@ -26,6 +26,9 @@ class ArrowShape extends PathModifier {
 		pathOffset.setTo(WIDTH * 0.5, HEIGHT * 0.5 + 280, 0);
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(shapeID, player) != 0;
+
 	override function render(pos:Vector3, params:ModifierParameters) {
 		final perc = getUnsafe(shapeID, params.player);
 

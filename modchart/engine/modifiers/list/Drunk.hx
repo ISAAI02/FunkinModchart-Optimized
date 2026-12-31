@@ -49,6 +49,9 @@ class Drunk extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return (getUnsafe(dID, player) + getUnsafe(dXID, player)) != 0 || getUnsafe(dYID, player) != 0 || getUnsafe(dZID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

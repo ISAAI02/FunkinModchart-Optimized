@@ -36,6 +36,9 @@ class Square extends Modifier {
 		return fAngle >= Math.PI ? -1.0 : 1.0;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(sqID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

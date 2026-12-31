@@ -38,6 +38,9 @@ class Spiral extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(spiralID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return getUnsafe(spiralID, params.player) != 0;
 }

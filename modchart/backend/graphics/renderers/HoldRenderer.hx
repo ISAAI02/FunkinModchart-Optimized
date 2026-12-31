@@ -16,18 +16,34 @@ private final class HoldSegmentBuf {
 	var glowG:Float = 1;
 	var glowB:Float = 1;
 	var depth:Float = 0;
+	var curZ:Float = 1;
+	var zScale:Float = 1;
+	var visAngleY:Float = 0;
+	var visSkewX:Float = 0;
+	var visSkewY:Float = 0;
+	var visScaleX:Float = 1;
+	var visScaleY:Float = 1;
 	var clipped:Bool = false;
+}
+
+@:publicFields
+@:structInit
+private final class HoldUVCache {
+	var left:Float = -99999;
+	var right:Float = -99999;
+	var top:Float = -99999;
+	var bottom:Float = -99999;
+	var angle:Float = -99999;
+	var subs:Int = -1;
 }
 
 final __matrix:Matrix = new Matrix();
 final __segPos:Vector3 = new Vector3();
-final __segNextPos:Vector3 = new Vector3();
-final __segUnit:Vector3 = new Vector3();
 final __segView:Vector3 = new Vector3();
-final __segProj:Vector3 = new Vector3();
 final __segTail:Vector3 = new Vector3();
 final __parentPos:Vector3 = new Vector3();
 final __holdBasePos:Vector3 = new Vector3();
+final _holdRotQ:Quaternion = new Quaternion(0, 0, 0, 1);
 final __holdParentData:ArrowData = {
 	hitTime: 0,
 	distance: 0,
@@ -60,7 +76,11 @@ final __holdParamsB:ArrowData = {
 final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	private var _indicesCache:IntMap<openfl.Vector<Int>> = new IntMap();
 	private var _pool:Array<DrawCommand> = [];
+	private var _gradColors:Array<NativeVector<ColorTransform>> = [];
+	private var _flatColors:Array<ColorTransform> = [];
+	private var _uvCache:Array<HoldUVCache> = [];
 	private var _poolIndex:Int = 0;
+	private var _lastSlot:Int = 0;
 
 	private var _segA:HoldSegmentBuf = {};
 	private var _segB:HoldSegmentBuf = {};
@@ -99,17 +119,23 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	}
 
 	inline function acquireCmd(subdivisions:Int):DrawCommand {
+		final slot = _poolIndex++;
+		_lastSlot = slot;
 		var dc:DrawCommand;
-		if (_poolIndex < _pool.length) {
-			dc = _pool[_poolIndex++];
+		if (slot < _pool.length) {
+			dc = _pool[slot];
+			var cols = _gradColors[slot];
 			if (dc.vertices.length != 8 * subdivisions) {
 				dc.vertices = new openfl.Vector<Float>(8 * subdivisions, true);
 				dc.uvs = new openfl.Vector<Float>(12 * subdivisions, true);
-				final cols = new NativeVector<ColorTransform>(subdivisions);
+				cols = new NativeVector<ColorTransform>(subdivisions);
 				for (i in 0...subdivisions)
 					cols[i] = new ColorTransform();
-				dc.colors = cols;
+				_gradColors[slot] = cols;
+				_uvCache[slot].subs = -1;
 			}
+			dc.colors = cols;
+			dc.color = null;
 			return dc;
 		}
 		final cols = new NativeVector<ColorTransform>(subdivisions);
@@ -131,31 +157,30 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			hasColorOffsets: false
 		};
 		_pool.push(dc);
-		_poolIndex++;
+		_gradColors.push(cols);
+		_flatColors.push(new ColorTransform());
+		_uvCache.push({});
 		return dc;
 	}
 
-	inline private function __rotateTailInto(pos:Vector3, out:Vector3) {
-		if (!__hasParentOutput || (__rotateX == 0 && __rotateY == 0 && __rotateZ == 0)) {
+	inline private function __rotateTailInto(pos:Vector3, out:Vector3, hasHoldRot:Bool) {
+		if (!hasHoldRot) {
 			if (out != pos)
 				out.copyFrom(pos);
 			return out;
 		}
 
 		__segTail.setTo(pos.x - __parentPos.x, pos.y - __parentPos.y, pos.z - __parentPos.z);
-		ModchartUtil.rotate3DVectorInto(__segTail, __rotateX, __rotateY, __rotateZ, __segTail);
+		_holdRotQ.rotateVectorInto(__segTail, __segTail);
 		__segTail.setTo(__parentPos.x + __segTail.x, __parentPos.y + __segTail.y, (__parentPos.z + __segTail.z) * 0.001 * Config.Z_SCALE);
 		return view.transformVectorInto(__segTail, out, __parentPos);
 	}
 
 	@:noCompletion
-	inline private function getHoldSegmentInto(hold:FlxSprite, basePos:Vector3, params:ArrowData, seg:HoldSegmentBuf, doClip:Bool = true):HoldSegmentBuf {
+	inline private function evalHoldSegmentInto(basePos:Vector3, params:ArrowData, seg:HoldSegmentBuf, parentTime:Float, parentDistance:Float, doClip:Bool = true):HoldSegmentBuf {
 		final holdTime = params.hitTime;
-		final parentTime = Adapter.instance.getHoldParentTime(hold);
-		var clipped = false;
-
 		final holdDistance = params.distance;
-		final parentDistance = Math.max(0, parentTime - Adapter.instance.getSongPosition());
+		var clipped = false;
 
 		params.hitTime = FlxMath.lerp(parentTime, holdTime, __long);
 		params.distance = FlxMath.lerp(parentDistance, holdDistance, __long);
@@ -165,47 +190,41 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			clipped = true;
 		}
 
-		final size = hold.frame.frame.width * hold.scale.x * .5;
-
 		__segPos.copyFrom(basePos);
 		final origin = parent.modifiers.getPath(__segPos, params);
-		final curX = origin.pos.x;
-		final curY = origin.pos.y;
 		final curZ = origin.pos.z;
-		final depth = (curZ - 1) * 1000;
-		final zScale:Float = curZ != 0 ? (1 / curZ) : 1;
-
 		final visuals = origin.visuals;
-		final visAngleY = visuals.angleY;
-		final visSkewX = visuals.skewX;
-		final visSkewY = visuals.skewY;
-		final visScaleX = visuals.scaleX;
-		final visScaleY = visuals.scaleY;
 
-		seg.origin.setTo(curX, curY, 0);
+		seg.origin.setTo(origin.pos.x, origin.pos.y, 0);
+		seg.curZ = curZ;
+		seg.zScale = curZ != 0 ? (1 / curZ) : 1;
 		seg.alpha = visuals.alpha;
 		seg.glow = visuals.glow;
 		seg.glowR = visuals.glowR;
 		seg.glowG = visuals.glowG;
 		seg.glowB = visuals.glowB;
-		seg.depth = depth;
+		seg.depth = (curZ - 1) * 1000;
+		seg.visAngleY = visuals.angleY;
+		seg.visSkewX = visuals.skewX;
+		seg.visSkewY = visuals.skewY;
+		seg.visScaleX = visuals.scaleX;
+		seg.visScaleY = visuals.scaleY;
 		seg.clipped = clipped;
+		return seg;
+	}
 
-		var ux = 0.0;
-		var uy = 1.0;
-		if (!Config.OPTIMIZE_HOLDS && (!Config.ADAPTIVE_HOLD_SUBDIVISIONS || CtxRenderer.adaptiveMaxSubdivisions > 1)) {
-			__segNextPos.copyFrom(basePos);
-			final next = parent.modifiers.getPath(__segNextPos, params, 1, false, true);
-			final dx = next.pos.x - curX;
-			final dy = next.pos.y - curY;
-			final len = Math.sqrt(dx * dx + dy * dy);
-			if (len > 0) {
-				ux = dx / len;
-				uy = dy / len;
-			}
-		}
+	@:noCompletion
+	inline private function computeHoldEdges(seg:HoldSegmentBuf, ux:Float, uy:Float, size:Float, hasHoldRot:Bool):Void {
+		final curX = seg.origin.x;
+		final curY = seg.origin.y;
+		final zScale = seg.zScale;
+		final visAngleY = seg.visAngleY;
+		final visSkewX = seg.visSkewX;
+		final visSkewY = seg.visSkewY;
+		final visScaleX = seg.visScaleX;
+		final visScaleY = seg.visScaleY;
 
-		final hasDizzy = __dizzy != 0;
+		final hasDizzy = __dizzy != 0 && visAngleY != 0;
 		final hasSkew = (visSkewX != 0 || visSkewY != 0);
 		if (hasSkew) {
 			__matrix.identity();
@@ -236,7 +255,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			ry = ry * zScale * visScaleY;
 
 			__segView.setTo(rx + curX, ry + curY, qOut.z);
-			__rotateTailInto(__segView, __segView);
+			__rotateTailInto(__segView, __segView, hasHoldRot);
 			__segView.z *= 0.001;
 
 			if (__segView.z != 0)
@@ -244,8 +263,6 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			else
 				qOut.copyFrom(__segView);
 		}
-
-		return seg;
 	}
 
 	private var __long:Float = 0.0;
@@ -314,19 +331,23 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		__lastPlayer = player;
 
 		final parentTime = Adapter.instance.getHoldParentTime(item);
+		final parentDistance = Math.max(0, parentTime - songPos);
+		final size = item.frame.frame.width * item.scale.x * .5;
 		__holdParentData.hitTime = parentTime;
-		__holdParentData.distance = Math.max(0, parentTime - songPos);
+		__holdParentData.distance = parentDistance;
 		__holdParentData.lane = lane;
 		__holdParentData.player = player;
 		__holdParentData.hitten = isHitten;
 		__holdParentData.isTapArrow = true;
 
 		__hasParentOutput = false;
+		var hasHoldRot = false;
 		if (__rotateX != 0 || __rotateY != 0 || __rotateZ != 0) {
 			__segPos.copyFrom(__holdBasePos);
 			final pOut = parent.modifiers.getPath(__segPos, __holdParentData);
 			__parentPos.setTo(pOut.pos.x, pOut.pos.y, (pOut.pos.z - 1) * 1000);
 			__hasParentOutput = true;
+			hasHoldRot = ModchartUtil.buildRotationQuaternion(__rotateX, __rotateY, __rotateZ, _holdRotQ);
 		}
 
 		final isHoldEnd:Bool = Adapter.instance.isHoldEnd(item);
@@ -334,29 +355,33 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		final holdTimeInterval:Float = (Adapter.instance.getHoldLength(item) * ((isHoldEnd ? (Config.PREVENT_SCALED_HOLD_END ? 1 : 0.5) * Config.HOLD_END_SCALE : 1))) / HOLD_SUBDIVISIONS;
 		final timeC2 = FlxG.height * 0.25 * __centered2;
 		final srcColor = item.colorTransform;
-		final srcRM = srcColor != null ? srcColor.redMultiplier : 1;
-		final srcGM = srcColor != null ? srcColor.greenMultiplier : 1;
-		final srcBM = srcColor != null ? srcColor.blueMultiplier : 1;
-		final srcRO = srcColor != null ? srcColor.redOffset : 0;
-		final srcGO = srcColor != null ? srcColor.greenOffset : 0;
-		final srcBO = srcColor != null ? srcColor.blueOffset : 0;
-		final srcAO = srcColor != null ? srcColor.alphaOffset : 0;
+		final srcRM = srcColor != null ? srcColor.redMultiplier : 1.0;
+		final srcGM = srcColor != null ? srcColor.greenMultiplier : 1.0;
+		final srcBM = srcColor != null ? srcColor.blueMultiplier : 1.0;
+		final srcRO = srcColor != null ? srcColor.redOffset : 0.0;
+		final srcGO = srcColor != null ? srcColor.greenOffset : 0.0;
+		final srcBO = srcColor != null ? srcColor.blueOffset : 0.0;
+		final srcAO = srcColor != null ? srcColor.alphaOffset : 0.0;
+		final computeTangent = !Config.OPTIMIZE_HOLDS && HOLD_SUBDIVISIONS > 1;
 
 		var timeScale:Float = 1;
 		var hasC = false;
 		var hasCOff = false;
+		var uniformColor = true;
+		var lastUx = 0.0;
+		var lastUy = 1.0;
 
 		var seg1 = _segA;
 		var seg2 = _segB;
 		fillArrowParams(__holdParamsA, itemHitTime, songPos, timeC2, lane, player, isHitten, 0);
-		getHoldSegmentInto(item, __holdBasePos, __holdParamsA, seg1);
+		evalHoldSegmentInto(__holdBasePos, __holdParamsA, seg1, parentTime, parentDistance);
 
 		for (subIndex in 0...HOLD_SUBDIVISIONS) {
 			final holdTimeProgress = holdTimeInterval * subIndex * timeScale;
 			final nextOffset = holdTimeProgress + (holdTimeInterval * timeScale);
 
 			fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, nextOffset);
-			getHoldSegmentInto(item, __holdBasePos, __holdParamsB, seg2);
+			evalHoldSegmentInto(__holdBasePos, __holdParamsB, seg2, parentTime, parentDistance);
 
 			if (subIndex == 0) {
 				item._z = seg1.depth;
@@ -364,7 +389,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 				if (isHoldEnd && Config.PREVENT_SCALED_HOLD_END) {
 					if (seg1.clipped) {
 						fillArrowParams(__holdParamsA, itemHitTime, songPos, timeC2, lane, player, isHitten, holdTimeProgress);
-						getHoldSegmentInto(item, __holdBasePos, __holdParamsA, _segScratch, false);
+						evalHoldSegmentInto(__holdBasePos, __holdParamsA, _segScratch, parentTime, parentDistance, false);
 						final rawStartX = _segScratch.origin.x;
 						final rawStartY = _segScratch.origin.y;
 						final rawStartZ = _segScratch.origin.z;
@@ -374,7 +399,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 						var endZ = seg2.origin.z;
 						if (seg2.clipped) {
 							fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, holdTimeProgress + holdTimeInterval);
-							getHoldSegmentInto(item, __holdBasePos, __holdParamsB, _segScratch, false);
+							evalHoldSegmentInto(__holdBasePos, __holdParamsB, _segScratch, parentTime, parentDistance, false);
 							endX = _segScratch.origin.x;
 							endY = _segScratch.origin.y;
 							endZ = _segScratch.origin.z;
@@ -387,7 +412,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 						if (rawLength > 0) {
 							timeScale = (holdHeight / HOLD_SUBDIVISIONS) / rawLength;
 							fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, holdTimeInterval * timeScale);
-							getHoldSegmentInto(item, __holdBasePos, __holdParamsB, seg2);
+							evalHoldSegmentInto(__holdBasePos, __holdParamsB, seg2, parentTime, parentDistance);
 						}
 					} else {
 						final dx = seg2.origin.x - seg1.origin.x;
@@ -397,11 +422,33 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 						if (segLen > 0) {
 							timeScale = (holdHeight / HOLD_SUBDIVISIONS) / segLen;
 							fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, holdTimeInterval * timeScale);
-							getHoldSegmentInto(item, __holdBasePos, __holdParamsB, seg2);
+							evalHoldSegmentInto(__holdBasePos, __holdParamsB, seg2, parentTime, parentDistance);
 						}
 					}
 				}
 			}
+
+			// Finite-difference tangent from seg1 -> seg2 (eliminates extra getPath per segment)
+			var ux = lastUx;
+			var uy = lastUy;
+			if (computeTangent) {
+				final dx = seg2.origin.x - seg1.origin.x;
+				final dy = seg2.origin.y - seg1.origin.y;
+				final len = Math.sqrt(dx * dx + dy * dy);
+				if (len > 0.0001) {
+					ux = dx / len;
+					uy = dy / len;
+					lastUx = ux;
+					lastUy = uy;
+				}
+			} else {
+				ux = 0.0;
+				uy = 1.0;
+			}
+
+			if (subIndex == 0)
+				computeHoldEdges(seg1, ux, uy, size, hasHoldRot);
+			computeHoldEdges(seg2, ux, uy, size, hasHoldRot);
 
 			if (seg1.alpha > 0)
 				canDraw = true;
@@ -429,12 +476,22 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			ctr.blueOffset = Math.round(seg1.glowB * absGlow) + srcBO;
 			ctr.alphaOffset = srcAO;
 
+			if (subIndex > 0 && uniformColor) {
+				final c0 = transfTotal[0];
+				if (ctr.redMultiplier != c0.redMultiplier || ctr.greenMultiplier != c0.greenMultiplier
+					|| ctr.blueMultiplier != c0.blueMultiplier || ctr.alphaMultiplier != c0.alphaMultiplier
+					|| ctr.redOffset != c0.redOffset || ctr.greenOffset != c0.greenOffset
+					|| ctr.blueOffset != c0.blueOffset) {
+					uniformColor = false;
+				}
+			}
+
 			if (ctr.hasRGBMultipliers() || ctr.alphaMultiplier != 1)
 				hasC = true;
 			if (ctr.hasRGBAOffsets())
 				hasCOff = true;
 
-			// Swap buffers so seg1 gets seg2's values without copying
+			// Swap buffers so seg1 gets seg2's values (and already-computed edges) without copying
 			final tmp = seg1;
 			seg1 = seg2;
 			seg2 = tmp;
@@ -443,7 +500,23 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		if (!canDraw)
 			return null;
 
-		ModchartUtil.writeHoldUVT(item, HOLD_SUBDIVISIONS, dc.uvs);
+		final frameUV = item.frame.uv;
+		final fLeft = #if (flixel >= "6.1.0") frameUV.left #else frameUV.x #end;
+		final fRight = #if (flixel >= "6.1.0") frameUV.right #else frameUV.y #end;
+		final fTop = #if (flixel >= "6.1.0") frameUV.top #else frameUV.width #end;
+		final fBottom = #if (flixel >= "6.1.0") frameUV.bottom #else frameUV.height #end;
+		final fAngle = ModchartUtil.getFrameAngle(item);
+		final uvCache = _uvCache[_lastSlot];
+		if (uvCache.subs != HOLD_SUBDIVISIONS || uvCache.left != fLeft || uvCache.right != fRight
+			|| uvCache.top != fTop || uvCache.bottom != fBottom || uvCache.angle != fAngle) {
+			ModchartUtil.writeHoldUVT(item, HOLD_SUBDIVISIONS, dc.uvs);
+			uvCache.subs = HOLD_SUBDIVISIONS;
+			uvCache.left = fLeft;
+			uvCache.right = fRight;
+			uvCache.top = fTop;
+			uvCache.bottom = fBottom;
+			uvCache.angle = fAngle;
+		}
 
 		dc.parent = item;
 		dc.graphic = item.graphic;
@@ -452,7 +525,23 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		dc.cameras = ModchartUtil.resolveCameras(parent, item);
 		dc.shader = item.shader;
 		dc.indices = getIndices(HOLD_SUBDIVISIONS);
-		dc.color = null;
+		if (uniformColor) {
+			final c0 = transfTotal[0];
+			final flat = _flatColors[_lastSlot];
+			flat.redMultiplier = c0.redMultiplier;
+			flat.greenMultiplier = c0.greenMultiplier;
+			flat.blueMultiplier = c0.blueMultiplier;
+			flat.alphaMultiplier = c0.alphaMultiplier;
+			flat.redOffset = c0.redOffset;
+			flat.greenOffset = c0.greenOffset;
+			flat.blueOffset = c0.blueOffset;
+			flat.alphaOffset = c0.alphaOffset;
+			dc.color = flat;
+			dc.colors = null;
+		} else {
+			dc.color = null;
+			dc.colors = transfTotal;
+		}
 		dc.isColored = hasC;
 		dc.hasColorOffsets = hasCOff;
 

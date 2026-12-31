@@ -5,6 +5,7 @@ import modchart.engine.events.EventType;
 
 class Event {
 	public var name:String;
+	public var modID:Int = -1;
 	public var target:Float;
 
 	public var type:EventType = EMPTY;
@@ -46,6 +47,10 @@ class Event {
 
 	public inline function setModPercent(name, value, player) {
 		parent.pf.setPercent(name, value, player);
+	}
+
+	public inline function setModPercentByID(id:Int, value:Float, player:Int) {
+		@:privateAccess parent.pf.modifiers.__setUnsafe(id, value, player);
 	}
 
 	public inline function getModPercent(name, player):Float {

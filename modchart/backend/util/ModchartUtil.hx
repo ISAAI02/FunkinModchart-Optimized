@@ -78,12 +78,10 @@ using StringTools;
 	@:noCompletion public static final _qY = new Quaternion(0, 0, 0, 1);
 	@:noCompletion public static final _qZ = new Quaternion(0, 0, 0, 1);
 
-	@:pure @:noDebug
-	inline public static function rotate3DVectorInto(vec:Vector3, angleX:Float, angleY:Float, angleZ:Float, out:Vector3):Vector3 {
+	@:noDebug
+	inline public static function buildRotationQuaternion(angleX:Float, angleY:Float, angleZ:Float, out:Quaternion):Bool {
 		if (angleX == 0 && angleY == 0 && angleZ == 0) {
-			if (out != vec)
-				out.copyFrom(vec);
-			return out;
+			return false;
 		}
 
 		final RAD = FlxAngle.TO_RAD;
@@ -95,52 +93,65 @@ using StringTools;
 			case Z_X_Y:
 				_qY.multiplyInPlace(_qX);
 				_qY.multiplyInPlace(_qZ);
-				return _qY.rotateVectorInto(vec, out);
+				out.setTo(_qY.x, _qY.y, _qY.z, _qY.w);
 			case X_Y_Z:
 				_qZ.multiplyInPlace(_qY);
 				_qZ.multiplyInPlace(_qX);
-				return _qZ.rotateVectorInto(vec, out);
+				out.setTo(_qZ.x, _qZ.y, _qZ.z, _qZ.w);
 			case X_Z_Y:
 				_qY.multiplyInPlace(_qZ);
 				_qY.multiplyInPlace(_qX);
-				return _qY.rotateVectorInto(vec, out);
+				out.setTo(_qY.x, _qY.y, _qY.z, _qY.w);
 			case Y_X_Z:
 				_qZ.multiplyInPlace(_qX);
 				_qZ.multiplyInPlace(_qY);
-				return _qZ.rotateVectorInto(vec, out);
+				out.setTo(_qZ.x, _qZ.y, _qZ.z, _qZ.w);
 			case Y_Z_X:
 				_qX.multiplyInPlace(_qZ);
 				_qX.multiplyInPlace(_qY);
-				return _qX.rotateVectorInto(vec, out);
+				out.setTo(_qX.x, _qX.y, _qX.z, _qX.w);
 			case Z_Y_X:
 				_qX.multiplyInPlace(_qY);
 				_qX.multiplyInPlace(_qZ);
-				return _qX.rotateVectorInto(vec, out);
+				out.setTo(_qX.x, _qX.y, _qX.z, _qX.w);
 			case X_Y_X:
 				_qX.multiplyInPlace(_qY);
 				_qX.multiplyInPlace(_qX);
-				return _qX.rotateVectorInto(vec, out);
+				out.setTo(_qX.x, _qX.y, _qX.z, _qX.w);
 			case X_Z_X:
 				_qX.multiplyInPlace(_qZ);
 				_qX.multiplyInPlace(_qX);
-				return _qX.rotateVectorInto(vec, out);
+				out.setTo(_qX.x, _qX.y, _qX.z, _qX.w);
 			case Y_X_Y:
 				_qY.multiplyInPlace(_qX);
 				_qY.multiplyInPlace(_qY);
-				return _qY.rotateVectorInto(vec, out);
+				out.setTo(_qY.x, _qY.y, _qY.z, _qY.w);
 			case Y_Z_Y:
 				_qY.multiplyInPlace(_qZ);
 				_qY.multiplyInPlace(_qY);
-				return _qY.rotateVectorInto(vec, out);
+				out.setTo(_qY.x, _qY.y, _qY.z, _qY.w);
 			case Z_X_Z:
 				_qZ.multiplyInPlace(_qX);
 				_qZ.multiplyInPlace(_qZ);
-				return _qZ.rotateVectorInto(vec, out);
+				out.setTo(_qZ.x, _qZ.y, _qZ.z, _qZ.w);
 			case Z_Y_Z:
 				_qZ.multiplyInPlace(_qY);
 				_qZ.multiplyInPlace(_qZ);
-				return _qZ.rotateVectorInto(vec, out);
+				out.setTo(_qZ.x, _qZ.y, _qZ.z, _qZ.w);
 		}
+		return true;
+	}
+
+	@:noCompletion public static final _qTmp = new Quaternion(0, 0, 0, 1);
+
+	@:pure @:noDebug
+	inline public static function rotate3DVectorInto(vec:Vector3, angleX:Float, angleY:Float, angleZ:Float, out:Vector3):Vector3 {
+		if (!buildRotationQuaternion(angleX, angleY, angleZ, _qTmp)) {
+			if (out != vec)
+				out.copyFrom(vec);
+			return out;
+		}
+		return _qTmp.rotateVectorInto(vec, out);
 	}
 
 	@:pure @:noDebug

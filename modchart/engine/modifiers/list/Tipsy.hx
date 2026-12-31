@@ -44,6 +44,9 @@ class Tipsy extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(tipsyXID, player) != 0 || (getUnsafe(tipsyID, player) + getUnsafe(tipsyYID, player)) != 0 || getUnsafe(tipsyZID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

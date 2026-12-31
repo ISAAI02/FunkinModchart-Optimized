@@ -63,6 +63,9 @@ class Radionic extends Modifier {
 		return data;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(radID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

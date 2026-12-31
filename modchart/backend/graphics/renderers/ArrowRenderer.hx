@@ -4,11 +4,10 @@ using flixel.util.FlxColorTransformUtil;
 
 final matrix:Matrix = new Matrix();
 final fMatrix:FlxMatrix = new FlxMatrix();
-final rotationVector = new Vector3();
-final helperVector = new Vector3();
 final orientVector = new Vector3();
 final viewVector = new Vector3();
 final projVector = new Vector3();
+final _arrowRotQ = new Quaternion(0, 0, 0, 1);
 final arrowDataScratch:ArrowData = {
 	hitTime: 0,
 	distance: 0,
@@ -16,6 +15,7 @@ final arrowDataScratch:ArrowData = {
 	player: 0,
 	isTapArrow: false
 };
+final helperVector = new Vector3();
 final QUAD_INDICES:openfl.Vector<Int> = new openfl.Vector<Int>(6, true, [0, 1, 2, 1, 3, 2]);
 
 #if !openfl_debug
@@ -119,17 +119,17 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 		final visSkewX = visuals.skewX;
 		final visSkewY = visuals.skewY;
 
-		// internal mods
+		final finalAlpha = arrow.alpha * visAlpha;
+		if (finalAlpha <= 0)
+			return null;
+
+		// internal mods (only evaluate orient for visible arrows)
 		if (orient != 0) {
 			orientVector.setTo(baseRecX, baseRecY, 0);
 			final nextOutput = parent.modifiers.getPath(orientVector, arrowDataScratch, 1, false, true);
 			final nextPos = nextOutput.pos;
 			visAngleZ += FlxAngle.wrapAngle((-90 + (Math.atan2(nextPos.y - posY, nextPos.x - posX) * FlxAngle.TO_DEG)) * orient);
 		}
-
-		final finalAlpha = arrow.alpha * visAlpha;
-		if (finalAlpha <= 0)
-			return null;
 
 		final depth = posZ;
 		final depthScale = depth != 0 ? (1 / depth) : 1;
@@ -157,17 +157,49 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 		final totalAngleZ = ModchartUtil.getFrameAngle(arrow) + visAngleZ + arrow.angle;
 		final zScaleFactor = 0.001 * Config.Z_SCALE;
 
+		// Precompute 3D rotation basis ONCE per arrow instead of 4x inside the corner loop
+		final hasRot = ModchartUtil.buildRotationQuaternion(visAngleX, visAngleY, totalAngleZ, _arrowRotQ);
+		var m00 = 1.0, m10 = 0.0, m20 = 0.0;
+		var m01 = 0.0, m11 = 1.0, m21 = 0.0;
+		if (hasRot) {
+			final qx = _arrowRotQ.x, qy = _arrowRotQ.y, qz = _arrowRotQ.z, qw = _arrowRotQ.w;
+			final xx = qx * qx, yy = qy * qy, zz = qz * qz;
+			final xy = qx * qy, xz = qx * qz, yz = qy * qz;
+			final wx = qw * qx, wy = qw * qy, wz = qw * qz;
+			m00 = 1.0 - 2.0 * (yy + zz);
+			m10 = 2.0 * (xy + wz);
+			m20 = 2.0 * (xz - wy);
+			m01 = 2.0 * (xy - wz);
+			m11 = 1.0 - 2.0 * (xx + zz);
+			m21 = 2.0 * (yz + wx);
+		}
+
 		// Project 4 corners with zero heap allocations
 		@:privateAccess {
+			final useCam = this.view.useCamera;
+			final flatNoCam = !hasRot && !useCam;
+			var flatFov = 1.0;
+			var flatSafeZ = 1.0;
+			var flatOx = 0.0;
+			var flatOy = 0.0;
+			if (flatNoCam) {
+				flatOx = this.view.__originOverride ? this.view.__overrideOriginX : FlxG.width * 0.5;
+				flatOy = this.view.__originOverride ? this.view.__overrideOriginY : FlxG.height * 0.5;
+				final projZ = this.view.__depthScale * -1.0 + this.view.__depthOffset;
+				flatSafeZ = projZ != 0 ? projZ : 0.0001;
+				flatFov = this.view.__tanHalfFov / flatSafeZ;
+				if (flatSafeZ <= 0.0001)
+					flatSafeZ = 0.0001;
+			}
+
 			for (corner in 0...4) {
 				final cx = (corner == 0 || corner == 2) ? x1 : x2;
 				final cy = (corner < 2) ? y1 : y2;
 
-				rotationVector.setTo(cx, cy, 0);
-				ModchartUtil.rotate3DVectorInto(rotationVector, visAngleX, visAngleY, totalAngleZ, rotationVector);
+				var rx = hasRot ? (m00 * cx + m01 * cy) : cx;
+				var ry = hasRot ? (m10 * cx + m11 * cy) : cy;
+				final rz = hasRot ? (m20 * cx + m21 * cy) : 0.0;
 
-				var rx = rotationVector.x;
-				var ry = rotationVector.y;
 				if (hasSkew) {
 					final tx = matrix.__transformX(rx, ry);
 					final ty = matrix.__transformY(rx, ry);
@@ -177,14 +209,20 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 				rx = rx * depthScale * visScaleX;
 				ry = ry * depthScale * visScaleY;
 
-				viewVector.setTo(rx + posX, ry + posY, rotationVector.z * zScaleFactor);
-				this.view.transformVectorInto(viewVector, projVector);
-
 				final vi = corner * 2;
-				vertices[vi] = projVector.x;
-				vertices[vi + 1] = projVector.y;
+				var safeZ:Float;
+				if (flatNoCam) {
+					vertices[vi] = (rx + posX - flatOx) * flatFov + flatOx;
+					vertices[vi + 1] = (ry + posY - flatOy) * flatFov + flatOy;
+					safeZ = flatSafeZ;
+				} else {
+					viewVector.setTo(rx + posX, ry + posY, rz * zScaleFactor);
+					this.view.transformVectorInto(viewVector, projVector);
+					vertices[vi] = projVector.x;
+					vertices[vi + 1] = projVector.y;
+					safeZ = projVector.z > 0.0001 ? projVector.z : 0.0001;
+				}
 
-				final safeZ = projVector.z > 0.0001 ? projVector.z : 0.0001;
 				if (corner == 0) _projZ0 = safeZ;
 				else if (corner == 1) _projZ1 = safeZ;
 				else if (corner == 2) _projZ2 = safeZ;
@@ -241,14 +279,25 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 		final color = dc.color;
 		final srcColor = arrow.colorTransform;
-		color.redMultiplier = negGlow * (srcColor != null ? srcColor.redMultiplier : 1);
-		color.greenMultiplier = negGlow * (srcColor != null ? srcColor.greenMultiplier : 1);
-		color.blueMultiplier = negGlow * (srcColor != null ? srcColor.blueMultiplier : 1);
-		color.alphaMultiplier = finalAlpha;
-		color.redOffset = Math.round(visGlowR * absGlow) + (srcColor != null ? srcColor.redOffset : 0);
-		color.greenOffset = Math.round(visGlowG * absGlow) + (srcColor != null ? srcColor.greenOffset : 0);
-		color.blueOffset = Math.round(visGlowB * absGlow) + (srcColor != null ? srcColor.blueOffset : 0);
-		color.alphaOffset = srcColor != null ? srcColor.alphaOffset : 0;
+		if (srcColor != null) {
+			color.redMultiplier = negGlow * srcColor.redMultiplier;
+			color.greenMultiplier = negGlow * srcColor.greenMultiplier;
+			color.blueMultiplier = negGlow * srcColor.blueMultiplier;
+			color.alphaMultiplier = finalAlpha;
+			color.redOffset = Math.round(visGlowR * absGlow) + srcColor.redOffset;
+			color.greenOffset = Math.round(visGlowG * absGlow) + srcColor.greenOffset;
+			color.blueOffset = Math.round(visGlowB * absGlow) + srcColor.blueOffset;
+			color.alphaOffset = srcColor.alphaOffset;
+		} else {
+			color.redMultiplier = negGlow;
+			color.greenMultiplier = negGlow;
+			color.blueMultiplier = negGlow;
+			color.alphaMultiplier = finalAlpha;
+			color.redOffset = Math.round(visGlowR * absGlow);
+			color.greenOffset = Math.round(visGlowG * absGlow);
+			color.blueOffset = Math.round(visGlowB * absGlow);
+			color.alphaOffset = 0;
+		}
 
 		dc.parent = arrow;
 		dc.graphic = arrow.graphic;

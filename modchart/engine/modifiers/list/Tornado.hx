@@ -41,6 +41,9 @@ class Tornado extends Modifier {
 		return (x - l1) * (h2 - l2) / (h1 - l1) + l2;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(tornadoID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

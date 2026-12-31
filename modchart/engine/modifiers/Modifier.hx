@@ -32,8 +32,11 @@ class Modifier {
 	public function shouldRun(params:ModifierParameters):Bool
 		return false;
 
+	public function isEnabled(player:Int):Bool
+		return true;
+
 	public inline function findID(name:String):Int {
-		@:privateAccess return pf.modifiers.percents.__hashKey(name.toLowerCase());
+		@:privateAccess return pf.modifiers.percents.__hashKey(name);
 	}
 
 	public inline function getUnsafe(id:Int, player:Int)

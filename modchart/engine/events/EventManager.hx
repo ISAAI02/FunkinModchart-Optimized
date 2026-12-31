@@ -15,6 +15,8 @@ class EventManager {
 	private var table:StringMap<Array<Vector<Event>>> = new StringMap();
 	private var eventList:Vector<Event> = new Vector<Event>(256);
 	private var eventCount:Int = 0;
+	private var firstActiveIndex:Int = 0;
+	private var lastBeat:Float = -999999;
 
 	private var pf:PlayField;
 
@@ -44,11 +46,18 @@ class EventManager {
 		}
 
 		insertSorted(eventList, event, true);
+		if (event.beat <= lastBeat)
+			firstActiveIndex = 0;
 		eventCount++;
 	}
 
 	public function update(curBeat:Float) {
-		for (i in 0...eventCount) {
+		if (curBeat < lastBeat)
+			firstActiveIndex = 0;
+		lastBeat = curBeat;
+
+		var i = firstActiveIndex;
+		while (i < eventCount) {
 			var ev = eventList[i];
 			if (ev.beat >= curBeat) {
 				ev.active = false;
@@ -58,6 +67,9 @@ class EventManager {
 			}
 			ev.active = true;
 			ev.update(curBeat);
+			if (i == firstActiveIndex && ev.fired)
+				firstActiveIndex++;
+			i++;
 		}
 	}
 

@@ -6,9 +6,11 @@ class SetEvent extends Event {
 		this.target = target;
 		this.player = player;
 
-		super(beat, (_) -> {
-			setModPercent(mod, target, player);
-		}, parent);
+		super(beat, null, parent);
+		this.modID = @:privateAccess parent.pf.modifiers.__findID(mod);
+		this.callback = (_) -> {
+			setModPercentByID(modID, target, player);
+		};
 		type = SET;
 	}
 }

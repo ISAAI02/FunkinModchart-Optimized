@@ -23,6 +23,7 @@ class EaseEvent extends Event {
 		this.target = target;
 
 		super(beat, (_) -> {}, parent, true);
+		this.modID = @:privateAccess parent.pf.modifiers.__findID(mod);
 
 		type = EASE;
 	}
@@ -40,13 +41,13 @@ class EaseEvent extends Event {
 			var progress = (curBeat - startBeat) / (endBeat - startBeat);
 			// maybe we should make it use bound?
 			var out = FlxMath.lerp(entryPerc, target, ease(progress));
-			setModPercent(name, out, player);
+			setModPercentByID(modID, out, player);
 			fired = false;
 		} else if (curBeat >= endBeat) {
 			fired = true;
 
 			// we're using the ease function bc it may dont return 1
-			setModPercent(name, ease(1) * target, player);
+			setModPercentByID(modID, ease(1) * target, player);
 		}
 	}
 }

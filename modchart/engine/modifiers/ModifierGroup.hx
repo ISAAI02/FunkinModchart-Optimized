@@ -60,15 +60,48 @@ final class ModifierGroup {
 		for (i in 0...__modifierCount) {
 			@:privateAccess __sortedModifiers[i].pf = newPlayfield;
 		}
+		__activePlayer = -1;
 		return playfield = newPlayfield;
 	}
 
 	@:noCompletion private var __modifierRegistrery:StringMap<Class<Modifier>> = new StringMap();
 
 	@:noCompletion private var __sortedModifiers:Vector<Modifier> = new Vector<Modifier>(32);
+	@:noCompletion private var __activeMods:Vector<Modifier> = new Vector<Modifier>(32);
+	@:noCompletion private var __activeCount:Int = 0;
+	@:noCompletion private var __activePlayer:Int = -1;
 	@:noCompletion private var __modifierCount:Int = 0;
 	@:noCompletion private var __sortedIDs:Vector<String> = new Vector<String>(32);
 	@:noCompletion private var __idCount:Int = 0;
+
+	@:noCompletion private var _frameActive:Bool = false;
+	@:noCompletion private var _frameSongTime:Float = 0;
+	@:noCompletion private var _frameCurBeat:Float = 0;
+
+	public inline function beginFrame(songTime:Float, curBeat:Float):Void {
+		_frameActive = true;
+		_frameSongTime = songTime;
+		_frameCurBeat = curBeat;
+		__activePlayer = -1;
+	}
+
+	public inline function endFrame():Void {
+		_frameActive = false;
+		__activePlayer = -1;
+	}
+
+	@:noCompletion private inline function __rebuildActiveForPlayer(player:Int):Void {
+		final mods = __sortedModifiers;
+		final len = __modifierCount;
+		var out = 0;
+		for (i in 0...len) {
+			final mod = mods[i];
+			if (mod.isEnabled(player))
+				__activeMods[out++] = mod;
+		}
+		__activeCount = out;
+		__activePlayer = player;
+	}
 
 	// Reusable per-call scratch structs to avoid allocations in getPath
 	@:noCompletion private var __visualsScratch:VisualParameters = {};
@@ -151,16 +184,19 @@ final class ModifierGroup {
 		}
 
 		final args = __argsScratch;
-		args.songTime = Adapter.instance.getSongPosition();
-		args.curBeat = Adapter.instance.getCurrentBeat();
+		args.songTime = _frameActive ? _frameSongTime : Adapter.instance.getSongPosition();
+		args.curBeat = _frameActive ? _frameCurBeat : Adapter.instance.getCurrentBeat();
 		args.hitTime = data.hitTime + posDiff;
 		args.distance = data.distance + posDiff;
 		args.lane = data.lane;
 		args.player = data.player;
 		args.isTapArrow = data.isTapArrow;
 
-		final mods = __sortedModifiers;
-		final len = __modifierCount;
+		if (!_frameActive || data.player != __activePlayer)
+			__rebuildActiveForPlayer(data.player);
+
+		final mods = __activeMods;
+		final len = __activeCount;
 		var curVisuals = visuals;
 
 		for (i in 0...len) {
@@ -213,6 +249,7 @@ final class ModifierGroup {
 		// if the percent list already was generated, we dont need to set it again
 		if (generate)
 			percents.set(name, percs);
+		__activePlayer = -1;
 	}
 
 	public inline function getPercent(name:String, player:Int):Float {
@@ -244,6 +281,7 @@ final class ModifierGroup {
 
 		if (generate)
 			percents.setUnsafe(id, percs);
+		__activePlayer = -1;
 	}
 
 	@:noCompletion
@@ -264,12 +302,15 @@ final class ModifierGroup {
 		// update modifier list
 		if (__modifierCount > (__sortedModifiers.length - 1)) {
 			final oldMods = __sortedModifiers.copy();
-			__sortedModifiers = new Vector<Modifier>(oldMods.length + 8);
+			final nextLen = oldMods.length + 8;
+			__sortedModifiers = new Vector<Modifier>(nextLen);
+			__activeMods = new Vector<Modifier>(nextLen);
 
 			for (i in 0...oldMods.length)
 				__sortedModifiers[i] = oldMods[i];
 		}
 		__sortedModifiers[__modifierCount++] = modifier;
+		__activePlayer = -1;
 	}
 
 	@:noCompletion

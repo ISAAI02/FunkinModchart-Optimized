@@ -34,6 +34,9 @@ class CounterClockWise extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(ccwID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return getUnsafe(ccwID, params.player) != 0;
 }

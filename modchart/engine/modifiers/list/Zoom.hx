@@ -63,6 +63,9 @@ class Zoom extends Modifier {
 		__localPercent = 1 + ((-getUnsafe(localZoomID, player) + getUnsafe(localMiniID, player)) * 0.5);
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(zoomID, player) != 0 || getUnsafe(miniID, player) != 0 || getUnsafe(localZoomID, player) != 0 || getUnsafe(localMiniID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

@@ -24,6 +24,10 @@ class Psych implements IAdapter {
 	private var __fCrochet:Float = 0;
 	private var __cachedItems:Array<Array<Array<FlxSprite>>> = [[[], [], [], []], [[], [], [], []]];
 	private var __cachedStrums:Array<Array<Strum>> = [[null, null, null, null], [null, null, null, null]];
+	private var __cachedRecX:Array<Array<Float>> = [[0, 0, 0, 0], [0, 0, 0, 0]];
+	private var __cachedRecY:Array<Array<Float>> = [[0, 0, 0, 0], [0, 0, 0, 0]];
+	private var __cachedDownscroll:Bool = false;
+	private var __frameCached:Bool = false;
 	private var __cachedCamera:Array<FlxCamera> = [null];
 
 	public function new() {
@@ -124,6 +128,17 @@ class Psych implements IAdapter {
 	}
 
 	public function getHoldSubdivisions(hold:FlxSprite):Int {
+		if (hold == null || hold.frame == null || hold.frame.frame == null)
+			return 1;
+		final pxLen = hold.frame.frame.height * Math.abs(hold.scale.y);
+		if (isHoldEnd(hold))
+			return pxLen <= 40 ? 1 : 2;
+		if (pxLen <= 40)
+			return 1;
+		if (pxLen <= 75)
+			return 2;
+		if (pxLen <= 120)
+			return 3;
 		return 4;
 	}
 
@@ -165,11 +180,15 @@ class Psych implements IAdapter {
 	}
 
 	public function getDefaultReceptorX(lane:Int, player:Int):Float {
+		if (__frameCached && player >= 0 && player < __cachedRecX.length && lane >= 0 && lane < 4)
+			return __cachedRecX[player][lane];
 		final strum = getStrumFromInfo(lane, player);
 		return strum != null ? strum.x : 0;
 	}
 
 	public function getDefaultReceptorY(lane:Int, player:Int):Float {
+		if (__frameCached && player >= 0 && player < __cachedRecY.length && lane >= 0 && lane < 4)
+			return __cachedRecY[player][lane];
 		final strum = getStrumFromInfo(lane, player);
 		if (strum == null)
 			return 0;
@@ -199,16 +218,23 @@ class Psych implements IAdapter {
 			}
 		}
 
-		// Clear cached strums for this frame and repopulate in one pass
+		// Clear cached strums & precompute frame values in one pass
+		__cachedDownscroll = getDownscroll();
+		__frameCached = true;
 		for (p in 0...__cachedStrums.length) {
 			final row = __cachedStrums[p];
 			if (row != null) {
-				for (l in 0...row.length)
+				for (l in 0...row.length) {
 					row[l] = null;
+					__cachedRecX[p][l] = 0;
+					__cachedRecY[p][l] = 0;
+				}
 			}
 		}
 
 		final strumMembers = PlayState.instance.strumLineNotes.members;
+		final flxH = FlxG.height;
+		final swagW = Note.swagWidth;
 		for (i in 0...strumMembers.length) {
 			final strumNote = strumMembers[i];
 			if (strumNote == null || !strumNote.alive)
@@ -220,9 +246,14 @@ class Psych implements IAdapter {
 					pspr[p] = [[], [], [], []];
 				pspr[p][0].push(strumNote);
 
-				if (__cachedStrums[p] == null)
+				if (__cachedStrums[p] == null) {
 					__cachedStrums[p] = [];
+					__cachedRecX[p] = [];
+					__cachedRecY[p] = [];
+				}
 				__cachedStrums[p][lane] = strumNote;
+				__cachedRecX[p][lane] = strumNote.x;
+				__cachedRecY[p][lane] = __cachedDownscroll ? (flxH - strumNote.y - swagW) : strumNote.y;
 			}
 		}
 

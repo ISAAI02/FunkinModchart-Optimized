@@ -42,6 +42,9 @@ class Bounce extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(bXID, player) != 0 || (getUnsafe(bID, player) + getUnsafe(bYID, player)) != 0 || getUnsafe(bZID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }

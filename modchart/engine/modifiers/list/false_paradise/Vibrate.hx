@@ -19,6 +19,9 @@ class Vibrate extends Modifier {
 		return curPos;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(vibID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return getUnsafe(vibID, params.player) != 0;
 }

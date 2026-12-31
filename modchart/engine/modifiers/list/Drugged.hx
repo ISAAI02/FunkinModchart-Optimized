@@ -65,6 +65,9 @@ class Drugged extends Modifier {
 		return visuals;
 	}
 
+	override public function isEnabled(player:Int):Bool
+		return getUnsafe(drugID, player) != 0;
+
 	override public function shouldRun(params:ModifierParameters):Bool
 		return true;
 }
