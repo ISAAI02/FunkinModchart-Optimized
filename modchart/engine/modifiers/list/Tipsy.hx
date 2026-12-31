@@ -4,25 +4,44 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class Tipsy extends Modifier {
-	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var player = params.player;
+	var tipsyID:Int;
+	var tipsyXID:Int;
+	var tipsyYID:Int;
+	var tipsyZID:Int;
+	var tipsySpeedID:Int;
+	var tipsyOffsetID:Int;
 
-		var xVal = getPercent('tipsyX', player);
-		var yVal = getPercent('tipsy', player) + getPercent('tipsyY', player);
-		var zVal = getPercent('tipsyZ', player);
+	public function new(pf) {
+		super(pf);
+
+		tipsyID = findID('tipsy');
+		tipsyXID = findID('tipsyX');
+		tipsyYID = findID('tipsyY');
+		tipsyZID = findID('tipsyZ');
+		tipsySpeedID = findID('tipsySpeed');
+		tipsyOffsetID = findID('tipsyOffset');
+	}
+
+	override public function render(curPos:Vector3, params:ModifierParameters) {
+		final player = params.player;
+
+		final xVal = getUnsafe(tipsyXID, player);
+		final yVal = getUnsafe(tipsyID, player) + getUnsafe(tipsyYID, player);
+		final zVal = getUnsafe(tipsyZID, player);
 
 		if (xVal == 0 && yVal == 0 && zVal == 0)
 			return curPos;
 
-		var speed = getPercent('tipsySpeed', player);
-		var offset = getPercent('tipsyOffset', player);
+		final speed = getUnsafe(tipsySpeedID, player);
+		final offset = getUnsafe(tipsyOffsetID, player);
 
-		var tipsy = (cos((params.songTime * 0.001 * ((speed * 1.2) + 1.2) + params.lane * ((offset * 1.8) + 1.8))) * ARROW_SIZE * .4);
+		final tipsy = cos(params.songTime * 0.001 * (speed * 1.2 + 1.2) + params.lane * (offset * 1.8 + 1.8)) * ARROW_SIZE * .4;
 
-		var tipAddition = new Vector3(xVal, yVal, zVal);
-		tipAddition.scaleBy(tipsy);
+		curPos.x += xVal * tipsy;
+		curPos.y += yVal * tipsy;
+		curPos.z += zVal * tipsy;
 
-		return curPos.add(tipAddition);
+		return curPos;
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool

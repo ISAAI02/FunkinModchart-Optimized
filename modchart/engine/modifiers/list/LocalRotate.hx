@@ -6,9 +6,10 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
 class LocalRotate extends Rotate {
-	override public function getOrigin(curPos:Vector3, params:ModifierParameters):Vector3 {
-		var fixedLane = Math.round(getKeyCount(params.player) * .5);
-		return new Vector3(getReceptorX(fixedLane, params.player), getReceptorY(fixedLane, params.player));
+	override public function writeOrigin(curPos:Vector3, params:ModifierParameters, out:Vector3):Vector3 {
+		final fixedLane = Math.round(getKeyCount(params.player) * .5);
+		out.setTo(getReceptorX(fixedLane, params.player), getReceptorY(fixedLane, params.player), 0);
+		return out;
 	}
 
 	override public function getRotateName():String

@@ -2,12 +2,31 @@ package modchart.engine.modifiers.list;
 
 import flixel.FlxG;
 import flixel.math.FlxMath;
+import haxe.ds.Vector;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
 class Stealth extends Modifier {
+	static inline final MAX_CACHED_LANES:Int = 16;
+
+	var stealthID:Int;
+	var darkID:Int;
+	var alphaID:Int;
+	var suddenID:Int;
+	var suddenStartID:Int;
+	var suddenEndID:Int;
+	var suddenGlowID:Int;
+	var hiddenID:Int;
+	var hiddenStartID:Int;
+	var hiddenEndID:Int;
+	var hiddenGlowID:Int;
+
+	var stealthLaneIDs:Vector<Int>;
+	var darkLaneIDs:Vector<Int>;
+	var alphaLaneIDs:Vector<Int>;
+
 	public function new(pf) {
 		super(pf);
 
@@ -20,19 +39,38 @@ class Stealth extends Modifier {
 		setPercent('hiddenStart', 5, -1);
 		setPercent('hiddenEnd', 3, -1);
 		setPercent('hiddenGlow', 1, -1);
+
+		stealthID = findID('stealth');
+		darkID = findID('dark');
+		alphaID = findID('alpha');
+		suddenID = findID('sudden');
+		suddenStartID = findID('suddenStart');
+		suddenEndID = findID('suddenEnd');
+		suddenGlowID = findID('suddenGlow');
+		hiddenID = findID('hidden');
+		hiddenStartID = findID('hiddenStart');
+		hiddenEndID = findID('hiddenEnd');
+		hiddenGlowID = findID('hiddenGlow');
+
+		stealthLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		darkLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		alphaLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		for (l in 0...MAX_CACHED_LANES) {
+			stealthLaneIDs[l] = findID('stealth$l');
+			darkLaneIDs[l] = findID('dark$l');
+			alphaLaneIDs[l] = findID('alpha$l');
+		}
 	}
 
 	private inline function computeSudden(data:VisualParameters, params:ModifierParameters) {
 		final player = params.player;
-
-		final sudden = getPercent('sudden', player);
-
+		final sudden = getUnsafe(suddenID, player);
 		if (sudden == 0)
 			return;
 
-		final start = getPercent('suddenStart', player) * 100;
-		final end = getPercent('suddenEnd', player) * 100;
-		final glow = getPercent('suddenGlow', player);
+		final start = getUnsafe(suddenStartID, player) * 100;
+		final end = getUnsafe(suddenEndID, player) * 100;
+		final glow = getUnsafe(suddenGlowID, player);
 
 		final alpha = FlxMath.remapToRange(FlxMath.bound(params.distance, end, start), end, start, 1, 0);
 
@@ -43,15 +81,13 @@ class Stealth extends Modifier {
 
 	private inline function computeHidden(data:VisualParameters, params:ModifierParameters) {
 		final player = params.player;
-
-		final hidden = getPercent('hidden', player);
-
+		final hidden = getUnsafe(hiddenID, player);
 		if (hidden == 0)
 			return;
 
-		final start = getPercent('hiddenStart', player) * 100;
-		final end = getPercent('hiddenEnd', player) * 100;
-		final glow = getPercent('hiddenGlow', player);
+		final start = getUnsafe(hiddenStartID, player) * 100;
+		final end = getUnsafe(hiddenEndID, player) * 100;
+		final glow = getUnsafe(hiddenGlowID, player);
 
 		final alpha = FlxMath.remapToRange(FlxMath.bound(params.distance, end, start), end, start, 0, 1);
 
@@ -63,15 +99,19 @@ class Stealth extends Modifier {
 	override public function visuals(data:VisualParameters, params:ModifierParameters) {
 		final player = params.player;
 		final lane = params.lane;
+		final inCache = lane >= 0 && lane < MAX_CACHED_LANES;
 
-		final vMod = params.isTapArrow ? 'stealth' : 'dark';
-		final visibility = getPercent(vMod, player) + getPercent(vMod + Std.string(lane), player);
-		data.alpha = ((getPercent('alpha', player) + getPercent('alpha' + Std.string(lane), player)) * (1 - ((Math.max(0.5, visibility) - 0.5) * 2)));
+		final visibility = if (params.isTapArrow)
+			getUnsafe(stealthID, player) + (inCache ? getUnsafe(stealthLaneIDs[lane], player) : getPercent('stealth' + Std.string(lane), player))
+		else
+			getUnsafe(darkID, player) + (inCache ? getUnsafe(darkLaneIDs[lane], player) : getPercent('dark' + Std.string(lane), player));
+
+		final alphaVal = getUnsafe(alphaID, player) + (inCache ? getUnsafe(alphaLaneIDs[lane], player) : getPercent('alpha' + Std.string(lane), player));
+		data.alpha = alphaVal * (1 - ((Math.max(0.5, visibility) - 0.5) * 2));
 		data.glow += visibility * 2;
 
 		// sudden & hidden
-		if (params.isTapArrow) // non receptor
-		{
+		if (params.isTapArrow) {
 			computeSudden(data, params);
 			computeHidden(data, params);
 		}

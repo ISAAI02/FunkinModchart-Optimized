@@ -2,15 +2,46 @@ package modchart.engine.modifiers.list;
 
 import flixel.math.FlxMath;
 import flixel.tweens.FlxEase;
+import haxe.ds.Vector;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+private final class BeatAxisIDs {
+	public var valID:Int;
+	public var speedID:Int;
+	public var offsetID:Int;
+	public var multID:Int;
+	public var laneValIDs:Vector<Int>;
+
+	public function new(mod:Beat, axis:String, maxLanes:Int) {
+		valID = mod.findID('beat$axis');
+		speedID = mod.findID('beat${axis}Speed');
+		offsetID = mod.findID('beat${axis}Offset');
+		multID = mod.findID('beat${axis}Mult');
+		laneValIDs = new Vector<Int>(maxLanes);
+		for (l in 0...maxLanes)
+			laneValIDs[l] = mod.findID('beat$axis$l');
+	}
+}
+
 class Beat extends Modifier {
+	static inline final MAX_CACHED_LANES:Int = 16;
+
+	var axisBase:BeatAxisIDs;
+	var axisX:BeatAxisIDs;
+	var axisY:BeatAxisIDs;
+	var axisZ:BeatAxisIDs;
+
 	public function new(pf) {
 		super(pf);
 
 		for (x in ['x', 'y', 'z', ''])
 			setPercent('beat${x}Speed', 1);
+
+		axisBase = new BeatAxisIDs(this, '', MAX_CACHED_LANES);
+		axisX = new BeatAxisIDs(this, 'x', MAX_CACHED_LANES);
+		axisY = new BeatAxisIDs(this, 'y', MAX_CACHED_LANES);
+		axisZ = new BeatAxisIDs(this, 'z', MAX_CACHED_LANES);
 	}
 
 	static final fAccelTime:Float = 0.2;
@@ -34,7 +65,8 @@ class Beat extends Modifier {
 		var fAmount:Float;
 
 		if (fBeat < fAccelTime) {
-			fAmount = Math.pow(fBeat * zeroOneFactor, 2);
+			final t = fBeat * zeroOneFactor;
+			fAmount = t * t;
 		} else {
 			final fcBeat = fBeat * oneZeroFactor;
 			fAmount = (1 - fcBeat) * (1 + fcBeat);
@@ -47,38 +79,26 @@ class Beat extends Modifier {
 	}
 
 	@:dox(hide)
-	@:noCompletion private inline function computeBeat(curPos:Vector3, params:ModifierParameters, axis:String, realAxis:String) {
-		final receptorName = Std.string(params.lane);
-		final player = params.player;
-
-		final amount = getPercent('beat' + axis, player) + getPercent('beat' + axis + receptorName, player);
-
+	@:noCompletion private inline function computeBeat(ids:BeatAxisIDs, params:ModifierParameters, player:Int, lane:Int):Float {
+		final laneVal = (lane >= 0 && lane < MAX_CACHED_LANES) ? getUnsafe(ids.laneValIDs[lane], player) : 0;
+		final amount = getUnsafe(ids.valID, player) + laneVal;
 		if (amount == 0)
-			return curPos;
+			return 0;
 
-		final speed = 1 * getPercent('beat' + axis + 'Speed', player);
-		final offset = getPercent('beat' + axis + 'Offset', player);
-		final mult = getPercent('beat' + axis + 'Mult', player);
-
-		var shift = beatMath(params, offset, 1 + mult, speed) * amount;
-
-		switch (realAxis) {
-			case 'x':
-				curPos.x += shift;
-			case 'y':
-				curPos.y += shift;
-			case 'z':
-				curPos.z += shift;
-		}
-
-		return curPos;
+		final speed = getUnsafe(ids.speedID, player);
+		final offset = getUnsafe(ids.offsetID, player);
+		final mult = getUnsafe(ids.multID, player);
+		return beatMath(params, offset, 1 + mult, speed) * amount;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		computeBeat(curPos, params, '', 'x');
-		computeBeat(curPos, params, 'x', 'x');
-		computeBeat(curPos, params, 'y', 'y');
-		computeBeat(curPos, params, 'z', 'z');
+		final player = params.player;
+		final lane = params.lane;
+
+		curPos.x += computeBeat(axisBase, params, player, lane);
+		curPos.x += computeBeat(axisX, params, player, lane);
+		curPos.y += computeBeat(axisY, params, player, lane);
+		curPos.z += computeBeat(axisZ, params, player, lane);
 
 		return curPos;
 	}

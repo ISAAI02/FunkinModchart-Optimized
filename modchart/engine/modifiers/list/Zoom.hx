@@ -3,33 +3,54 @@ package modchart.engine.modifiers.list;
 import flixel.FlxG;
 
 class Zoom extends Modifier {
+	var zoomID:Int;
+	var miniID:Int;
+	var localZoomID:Int;
+	var localMiniID:Int;
+
 	var __curPercent:Null<Float> = -1;
 	var __localPercent:Null<Float> = -1;
+
+	public function new(pf) {
+		super(pf);
+
+		zoomID = findID('zoom');
+		miniID = findID('mini');
+		localZoomID = findID('localZoom');
+		localMiniID = findID('localMini');
+	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
 		updatePercent(params);
 
-		// center zoom
-		if (__curPercent != 1)
-			curPos = __applyZoom(curPos, new Vector3(FlxG.width * .5, FlxG.height * .5), __curPercent);
-		if (__localPercent != 1)
-			curPos = __applyZoom(curPos, new Vector3(getReceptorX(Math.round(getKeyCount(params.player) * .5), params.player), FlxG.height * .5),
-				__localPercent);
+		if (__curPercent != 1) {
+			final ox = FlxG.width * .5;
+			final oy = FlxG.height * .5;
+			final amt = __curPercent;
+			curPos.x = (curPos.x - ox) * amt + ox;
+			curPos.y = (curPos.y - oy) * amt + oy;
+			curPos.z = curPos.z * amt;
+		}
+		if (__localPercent != 1) {
+			final ox = getReceptorX(Math.round(getKeyCount(params.player) * .5), params.player);
+			final oy = FlxG.height * .5;
+			final amt = __localPercent;
+			curPos.x = (curPos.x - ox) * amt + ox;
+			curPos.y = (curPos.y - oy) * amt + oy;
+			curPos.z = curPos.z * amt;
+		}
 		return curPos;
-	}
-
-	inline function __applyZoom(pos:Vector3, origin:Vector3, amount:Float) {
-		var diff = pos.subtract(origin);
-		diff.scaleBy(amount);
-		return diff.add(origin);
 	}
 
 	override public function visuals(data:VisualParameters, params:ModifierParameters):VisualParameters {
 		if (__curPercent == null)
 			updatePercent(params);
 
-		data.scaleX = data.scaleX * (__curPercent * __localPercent);
-		data.scaleY = data.scaleY * (__curPercent * __localPercent);
+		final mult = __curPercent * __localPercent;
+		if (mult != 1) {
+			data.scaleX *= mult;
+			data.scaleY *= mult;
+		}
 
 		__curPercent = __localPercent = null;
 
@@ -37,8 +58,9 @@ class Zoom extends Modifier {
 	}
 
 	inline function updatePercent(params:ModifierParameters) {
-		__curPercent = 1 + ((-getPercent('zoom', params.player) + getPercent('mini', params.player)) * 0.5);
-		__localPercent = 1 + ((-getPercent('localZoom', params.player) + getPercent('localMini', params.player)) * 0.5);
+		final player = params.player;
+		__curPercent = 1 + ((-getUnsafe(zoomID, player) + getUnsafe(miniID, player)) * 0.5);
+		__localPercent = 1 + ((-getUnsafe(localZoomID, player) + getUnsafe(localMiniID, player)) * 0.5);
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool

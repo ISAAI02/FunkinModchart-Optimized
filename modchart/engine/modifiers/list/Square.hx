@@ -4,15 +4,26 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class Square extends Modifier {
+	var sqID:Int;
+	var sqOffsetID:Int;
+	var sqPeriodID:Int;
+
+	public function new(pf) {
+		super(pf);
+		sqID = findID('square');
+		sqOffsetID = findID('squareOffset');
+		sqPeriodID = findID('squarePeriod');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var player = params.player;
-		final squarep = getPercent('square', player);
+		final player = params.player;
+		final squarep = getUnsafe(sqID, player);
 
 		if (squarep == 0)
 			return curPos;
 
-		final offset = getPercent("squareOffset", player);
-		final period = getPercent("squarePeriod", player);
+		final offset = getUnsafe(sqOffsetID, player);
+		final period = getUnsafe(sqPeriodID, player);
 		final amp = (Math.PI * (params.distance + offset) / (ARROW_SIZE + (period * ARROW_SIZE)));
 
 		curPos.x += squarep * square(amp);
@@ -20,8 +31,8 @@ class Square extends Modifier {
 		return curPos;
 	}
 
-	function square(angle:Float):Float {
-		var fAngle = angle % (Math.PI * 2);
+	inline function square(angle:Float):Float {
+		final fAngle = angle % (Math.PI * 2);
 		return fAngle >= Math.PI ? -1.0 : 1.0;
 	}
 

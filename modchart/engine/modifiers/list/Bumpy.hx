@@ -1,9 +1,50 @@
 package modchart.engine.modifiers.list;
 
+import haxe.ds.Vector;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+private final class BumpyAxisIDs {
+	public var valID:Int;
+	public var offsetID:Int;
+	public var periodID:Int;
+	public var multID:Int;
+	public var laneValIDs:Vector<Int>;
+	public var laneOffsetIDs:Vector<Int>;
+	public var lanePeriodIDs:Vector<Int>;
+	public var laneMultIDs:Vector<Int>;
+
+	public function new(mod:Bumpy, prefix:String, axis:String, maxLanes:Int) {
+		valID = mod.findID('bumpy$prefix$axis');
+		offsetID = mod.findID('bumpy$prefix${axis}Offset');
+		periodID = mod.findID('bumpy$prefix${axis}Period');
+		multID = mod.findID('bumpy$prefix${axis}Mult');
+		laneValIDs = new Vector<Int>(maxLanes);
+		laneOffsetIDs = new Vector<Int>(maxLanes);
+		lanePeriodIDs = new Vector<Int>(maxLanes);
+		laneMultIDs = new Vector<Int>(maxLanes);
+		for (l in 0...maxLanes) {
+			laneValIDs[l] = mod.findID('bumpy$prefix$axis$l');
+			laneOffsetIDs[l] = mod.findID('bumpy$prefix$axis${l}Offset');
+			lanePeriodIDs[l] = mod.findID('bumpy$prefix$axis${l}Period');
+			laneMultIDs[l] = mod.findID('bumpy$prefix$axis${l}Mult');
+		}
+	}
+}
+
 class Bumpy extends Modifier {
+	static inline final MAX_CACHED_LANES:Int = 16;
+
+	var posBase:BumpyAxisIDs;
+	var posX:BumpyAxisIDs;
+	var posY:BumpyAxisIDs;
+	var posZ:BumpyAxisIDs;
+
+	var angBase:BumpyAxisIDs;
+	var angX:BumpyAxisIDs;
+	var angY:BumpyAxisIDs;
+	var angZ:BumpyAxisIDs;
+
 	public function new(pf) {
 		super(pf);
 
@@ -14,56 +55,46 @@ class Bumpy extends Modifier {
 			setPercent('bumpy' + stuff[i] + 'YMult', 1, -1);
 			setPercent('bumpy' + stuff[i] + 'ZMult', 1, -1);
 		}
+
+		posBase = new BumpyAxisIDs(this, '', '', MAX_CACHED_LANES);
+		posX = new BumpyAxisIDs(this, '', 'x', MAX_CACHED_LANES);
+		posY = new BumpyAxisIDs(this, '', 'y', MAX_CACHED_LANES);
+		posZ = new BumpyAxisIDs(this, '', 'z', MAX_CACHED_LANES);
+
+		angBase = new BumpyAxisIDs(this, 'Angle', '', MAX_CACHED_LANES);
+		angX = new BumpyAxisIDs(this, 'Angle', 'x', MAX_CACHED_LANES);
+		angY = new BumpyAxisIDs(this, 'Angle', 'y', MAX_CACHED_LANES);
+		angZ = new BumpyAxisIDs(this, 'Angle', 'z', MAX_CACHED_LANES);
 	}
 
 	static final M_24 = 1 / 24;
 
-	function applyBumpy(curPos:Vector3, params:ModifierParameters, axis:String, realAxis:String) {
-		final receptorName = Std.string(params.lane);
-		final player = params.player;
-		var distance = params.distance;
+	inline function computeShift(ids:BumpyAxisIDs, params:ModifierParameters, player:Int, lane:Int):Float {
+		final inCache = lane >= 0 && lane < MAX_CACHED_LANES;
+		final amount = getUnsafe(ids.valID, player) + (inCache ? getUnsafe(ids.laneValIDs[lane], player) : 0);
+		if (amount == 0)
+			return 0;
 
-		var offset = getPercent('bumpy' + axis + 'Offset', player) + getPercent('bumpy' + axis + receptorName + 'Offset', player);
-		var period = getPercent('bumpy' + axis + 'Period', player) + getPercent('bumpy' + axis + receptorName + 'Period', player);
-		var mult = getPercent('bumpy' + axis + 'Mult', player) + getPercent('bumpy' + axis + receptorName + 'Mult', player);
+		final offset = getUnsafe(ids.offsetID, player) + (inCache ? getUnsafe(ids.laneOffsetIDs[lane], player) : 0);
+		final period = getUnsafe(ids.periodID, player) + (inCache ? getUnsafe(ids.lanePeriodIDs[lane], player) : 0);
+		final mult = getUnsafe(ids.multID, player) + (inCache ? getUnsafe(ids.laneMultIDs[lane], player) : 0);
+		final scrollSpeed = getScrollSpeed();
 
-		var shift = 0.;
-
-		var scrollSpeed = getScrollSpeed();
-
-		var bumpyMath = 40 * sin(((distance * 0.01) + (100.0 * offset) / ((period * (mult * 24.0)) +
+		final bumpyMath = 40 * sin(((params.distance * 0.01) + (100.0 * offset) / ((period * (mult * 24.0)) +
 			24.0)) / ((scrollSpeed * mult) / 2)) * (getKeyCount() / 2.0);
-
-		shift += (getPercent('bumpy' + axis, player) + getPercent('bumpy' + axis + receptorName, player)) * bumpyMath;
-
-		switch (realAxis) {
-			case 'x':
-				curPos.x += shift;
-			case 'y':
-				curPos.y += shift;
-			case 'z':
-				curPos.z += shift;
-		}
+		return amount * bumpyMath;
 	}
 
 	public function applyAngle(vis:VisualParameters, params:ModifierParameters, axis:String, realAxis:String) {
-		final receptorName = Std.string(params.lane);
-		final player = params.player;
-		var distance = params.distance;
-
-		var offset = getPercent('bumpyAngle' + axis + 'Offset', player) + getPercent('bumpyAngle' + axis + receptorName + 'Offset', player);
-		var period = getPercent('bumpyAngle' + axis + 'Period', player) + getPercent('bumpyAngle' + axis + receptorName + 'Period', player);
-		var mult = getPercent('bumpyAngle' + axis + 'Mult', player) + getPercent('bumpyAngle' + axis + receptorName + 'Mult', player);
-
-		var shift = 0.;
-
-		var scrollSpeed = getScrollSpeed();
-
-		var bumpyMath = 40 * sin(((distance * 0.01) + (100.0 * offset) / ((period * (mult * 24.0)) +
-			24.0)) / ((scrollSpeed * mult) / 2)) * (getKeyCount() / 2.0);
-
-		shift += (getPercent('bumpyAngle' + axis, player) + getPercent('bumpyAngle' + axis + receptorName, player)) * bumpyMath;
-
+		final ids = switch (axis) {
+			case 'x': angX;
+			case 'y': angY;
+			case 'z': angZ;
+			default: angBase;
+		};
+		final shift = computeShift(ids, params, params.player, params.lane);
+		if (shift == 0)
+			return;
 		switch (realAxis) {
 			case 'x':
 				vis.angleX += shift;
@@ -75,29 +106,25 @@ class Bumpy extends Modifier {
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		// var player = params.player;
-		// var distance = params.distance;
-		// var bumpyX = (40 * sin((distance + (100.0 * getPercent('bumpyXOffset', player))) / ((getPercent('bumpyXPeriod', player) * 24.0) + 24.0)));
-		// var bumpyY = (40 * sin((distance + (100.0 * getPercent('bumpyYOffset', player))) / ((getPercent('bumpyYPeriod', player) * 24.0) + 24.0)));
-		// var bumpyZ = (40 * sin((distance + (100.0 * getPercent('bumpyZOffset', player))) / ((getPercent('bumpyZPeriod', player) * 24.0) + 24.0)));
+		final player = params.player;
+		final lane = params.lane;
 
-		// curPos.x += bumpyX * getPercent('bumpyX', player);
-		// curPos.y += bumpyY * getPercent('bumpyY', player);
-		// curPos.z += bumpyZ * (getPercent('bumpy', player) + getPercent('bumpyZ', player));
-
-		applyBumpy(curPos, params, '', 'z');
-		applyBumpy(curPos, params, 'x', 'x');
-		applyBumpy(curPos, params, 'y', 'y');
-		applyBumpy(curPos, params, 'z', 'z');
+		curPos.z += computeShift(posBase, params, player, lane);
+		curPos.x += computeShift(posX, params, player, lane);
+		curPos.y += computeShift(posY, params, player, lane);
+		curPos.z += computeShift(posZ, params, player, lane);
 
 		return curPos;
 	}
 
 	override public function visuals(data:VisualParameters, params:ModifierParameters) {
-		applyAngle(data, params, '', 'z');
-		applyAngle(data, params, 'x', 'x');
-		applyAngle(data, params, 'y', 'y');
-		applyAngle(data, params, 'z', 'z');
+		final player = params.player;
+		final lane = params.lane;
+
+		data.angleZ += computeShift(angBase, params, player, lane);
+		data.angleX += computeShift(angX, params, player, lane);
+		data.angleY += computeShift(angY, params, player, lane);
+		data.angleZ += computeShift(angZ, params, player, lane);
 
 		return data;
 	}

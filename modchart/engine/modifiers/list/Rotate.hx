@@ -6,27 +6,49 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
 class Rotate extends Modifier {
+	var _rotXID:Int;
+	var _rotYID:Int;
+	var _rotZID:Int;
+	var _originVec:Vector3 = new Vector3();
+
+	public function new(pf) {
+		super(pf);
+
+		final rn = getRotateName();
+		_rotXID = findID(rn + 'X');
+		_rotYID = findID(rn + 'Y');
+		_rotZID = findID(rn + 'Z');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var rotateName = getRotateName();
-		var player = params.player;
+		final player = params.player;
 
-		var angleX = getPercent(rotateName + 'X', player);
-		var angleY = getPercent(rotateName + 'Y', player);
-		var angleZ = getPercent(rotateName + 'Z', player);
+		final angleX = getUnsafe(_rotXID, player);
+		final angleY = getUnsafe(_rotYID, player);
+		final angleZ = getUnsafe(_rotZID, player);
 
-		// does angleY work here if angleX and angleZ are disabled? - ye
 		if (angleX == 0 && angleY == 0 && angleZ == 0)
 			return curPos;
 
-		final origin:Vector3 = getOrigin(curPos, params);
-		curPos = ModchartUtil.rotate3DVector(curPos -= origin, angleX, angleY, angleZ);
-		curPos += origin;
+		writeOrigin(curPos, params, _originVec);
+		curPos.x -= _originVec.x;
+		curPos.y -= _originVec.y;
+		curPos.z -= _originVec.z;
+		ModchartUtil.rotate3DVectorInto(curPos, angleX, angleY, angleZ, curPos);
+		curPos.x += _originVec.x;
+		curPos.y += _originVec.y;
+		curPos.z += _originVec.z;
 		return curPos;
 	}
 
+	public function writeOrigin(curPos:Vector3, params:ModifierParameters, out:Vector3):Vector3 {
+		final fixedLane = Math.round(getKeyCount(params.player) * .5);
+		out.setTo(getReceptorX(fixedLane, params.player), FlxG.height * 0.5, 0);
+		return out;
+	}
+
 	public function getOrigin(curPos:Vector3, params:ModifierParameters):Vector3 {
-		var fixedLane = Math.round(getKeyCount(params.player) * .5);
-		return new Vector3(getReceptorX(fixedLane, params.player), FlxG.height / 2);
+		return writeOrigin(curPos, params, new Vector3());
 	}
 
 	public function getRotateName():String

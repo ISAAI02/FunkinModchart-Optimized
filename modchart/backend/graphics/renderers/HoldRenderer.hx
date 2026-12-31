@@ -193,7 +193,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 
 		var ux = 0.0;
 		var uy = 1.0;
-		if (!Config.OPTIMIZE_HOLDS) {
+		if (!Config.OPTIMIZE_HOLDS && (!Config.ADAPTIVE_HOLD_SUBDIVISIONS || CtxRenderer.adaptiveMaxSubdivisions > 1)) {
 			__segNextPos.copyFrom(basePos);
 			final next = parent.modifiers.getPath(__segNextPos, params, 1, false, true);
 			final dx = next.pos.x - curX;
@@ -276,7 +276,9 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			Manager.HOLD_SIZEDIV2 = item.width * .5;
 		}
 
-		final HOLD_SUBDIVISIONS = Adapter.instance.getHoldSubdivisions(item);
+		var HOLD_SUBDIVISIONS = Adapter.instance.getHoldSubdivisions(item);
+		if (Config.ADAPTIVE_HOLD_SUBDIVISIONS && HOLD_SUBDIVISIONS > CtxRenderer.adaptiveMaxSubdivisions)
+			HOLD_SUBDIVISIONS = CtxRenderer.adaptiveMaxSubdivisions;
 		if (HOLD_SUBDIVISIONS <= 0)
 			return null;
 

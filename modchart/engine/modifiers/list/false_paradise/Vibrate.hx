@@ -4,8 +4,15 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class Vibrate extends Modifier {
+	var vibID:Int;
+
+	public function new(pf) {
+		super(pf);
+		vibID = findID('vibrate');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var vib = getPercent('vibrate', params.player);
+		final vib = getUnsafe(vibID, params.player);
 		curPos.x += (Math.random() - 0.5) * vib * 20;
 		curPos.y += (Math.random() - 0.5) * vib * 20;
 
@@ -13,5 +20,5 @@ class Vibrate extends Modifier {
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool
-		return getPercent('vibrate', params.player) != 0;
+		return getUnsafe(vibID, params.player) != 0;
 }

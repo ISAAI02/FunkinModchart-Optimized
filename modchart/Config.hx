@@ -109,6 +109,16 @@ class Config {
 	 * Default `false`
 	 */
 	public static var HOLDS_BEHIND_STRUM:Bool = false;
+
+	/**
+	 * Automatically lowers sustain subdivisions (and skips tangent second-pass at subdivision 1)
+	 * when FPS stays significantly below target framerate, restoring smoothly when FPS recovers.
+	 *
+	 * Default `true`
+	 */
+	public static var ADAPTIVE_HOLD_SUBDIVISIONS:Bool = true;
+	public static var MIN_HOLD_SUBDIVISIONS:Int = 1;
+	public static var MAX_HOLD_SUBDIVISIONS:Int = 4;
 }
 
 typedef ArrowPathConfig = {

@@ -6,8 +6,9 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
 class CenterRotate extends Rotate {
-	override public function getOrigin(curPos:Vector3, params:ModifierParameters):Vector3 {
-		return new Vector3(FlxG.width * 0.5, HEIGHT * 0.5);
+	override public function writeOrigin(curPos:Vector3, params:ModifierParameters, out:Vector3):Vector3 {
+		out.setTo(FlxG.width * 0.5, HEIGHT * 0.5, 0);
+		return out;
 	}
 
 	override public function getRotateName():String

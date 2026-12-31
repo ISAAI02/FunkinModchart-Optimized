@@ -2,6 +2,7 @@ package modchart.engine.modifiers.list;
 
 import flixel.FlxG;
 import flixel.math.FlxMath;
+import haxe.ds.Vector;
 import modchart.Manager;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
@@ -10,30 +11,74 @@ import modchart.backend.util.ModchartUtil;
 // Default modifier
 // Handles scroll speed, scroll angle and reverse modifiers
 class Reverse extends Modifier {
+	static inline final MAX_CACHED_LANES:Int = 16;
+
+	var splitID:Int;
+	var altID:Int;
+	var crossID:Int;
+	var revID:Int;
+	var unboundedID:Int;
+	var centeredID:Int;
+	var xmodID:Int;
+	var scrollAngleXID:Int;
+	var scrollAngleYID:Int;
+	var scrollAngleZID:Int;
+	var curvedPeriodID:Int;
+	var curvedXID:Int;
+	var curvedYID:Int;
+	var curvedZID:Int;
+
+	var revLaneIDs:Vector<Int>;
+	var xmodLaneIDs:Vector<Int>;
+	var _scrollVec:Vector3 = new Vector3();
+
 	public function new(pf) {
 		super(pf);
 
 		setPercent('xmod', 1, -1);
+
+		splitID = findID('split');
+		altID = findID('alternate');
+		crossID = findID('cross');
+		revID = findID('reverse');
+		unboundedID = findID('unboundedReverse');
+		centeredID = findID('centered');
+		xmodID = findID('xmod');
+		scrollAngleXID = findID('scrollAngleX');
+		scrollAngleYID = findID('scrollAngleY');
+		scrollAngleZID = findID('scrollAngleZ');
+		curvedPeriodID = findID('curvedScrollPeriod');
+		curvedXID = findID('curvedScrollX');
+		curvedYID = findID('curvedScrollY');
+		curvedZID = findID('curvedScrollZ');
+
+		revLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		xmodLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		for (l in 0...MAX_CACHED_LANES) {
+			revLaneIDs[l] = findID('reverse$l');
+			xmodLaneIDs[l] = findID('xmod$l');
+		}
 	}
 
 	public function getReverseValue(dir:Int, player:Int) {
 		var kNum = getKeyCount();
 		var val:Float = 0;
 		if (dir >= Math.floor(kNum * 0.5))
-			val = val + getPercent("split", player);
+			val = val + getUnsafe(splitID, player);
 
 		if ((dir % 2) == 1)
-			val = val + getPercent("alternate", player);
+			val = val + getUnsafe(altID, player);
 
 		var first = kNum * 0.25;
 		var last = kNum - 1 - first;
 
 		if (dir >= first && dir <= last)
-			val = val + getPercent("cross", player);
+			val = val + getUnsafe(crossID, player);
 
-		val = val + getPercent('reverse', player) + getPercent("reverse" + Std.string(dir), player);
+		final revLane = (dir >= 0 && dir < MAX_CACHED_LANES) ? getUnsafe(revLaneIDs[dir], player) : getPercent('reverse' + Std.string(dir), player);
+		val = val + getUnsafe(revID, player) + revLane;
 
-		if (getPercent("unboundedReverse", player) == 0) {
+		if (getUnsafe(unboundedID, player) == 0) {
 			val %= 2;
 			if (val > 1)
 				val = 2 - val;
@@ -51,51 +96,51 @@ class Reverse extends Modifier {
 		var reversePerc = getReverseValue(params.lane, player);
 		var shift = FlxMath.lerp(initialY, HEIGHT - initialY, reversePerc);
 
-		var centerPercent = getPercent('centered', params.player);
-		shift = FlxMath.lerp(shift, (HEIGHT * 0.5) - ARROW_SIZEDIV2, centerPercent);
+		var centerPercent = getUnsafe(centeredID, player);
+		if (centerPercent != 0)
+			shift = FlxMath.lerp(shift, (HEIGHT * 0.5) - ARROW_SIZEDIV2, centerPercent);
 
-		var distance = params.distance;
+		var distance = params.distance * Adapter.instance.getCurrentScrollSpeed();
 
-		distance *= Adapter.instance.getCurrentScrollSpeed();
+		_scrollVec.setTo(0, FlxMath.lerp(distance, -distance, reversePerc), 0);
+		applyScrollMods(_scrollVec, params);
 
-		var scroll = new Vector3(0, FlxMath.lerp(distance, -distance, reversePerc));
-		scroll = applyScrollMods(scroll, params);
-
-		curPos.x = curPos.x + scroll.x;
-		curPos.y = shift + scroll.y;
-		curPos.z = curPos.z + scroll.z;
+		curPos.x = curPos.x + _scrollVec.x;
+		curPos.y = shift + _scrollVec.y;
+		curPos.z = curPos.z + _scrollVec.z;
 
 		return curPos;
 	}
 
 	function applyScrollMods(scroll:Vector3, params:ModifierParameters) {
-		var player = params.player;
-		var angleX = 0.;
-		var angleY = 0.;
-		var angleZ = 0.;
+		final player = params.player;
+		final lane = params.lane;
 
 		// Speed
-		scroll.y = scroll.y * (getPercent('xmod', player) + getPercent('xmod' + Std.string(params.lane), player));
+		final laneXmod = (lane >= 0 && lane < MAX_CACHED_LANES) ? getUnsafe(xmodLaneIDs[lane], player) : getPercent('xmod' + Std.string(lane), player);
+		scroll.y = scroll.y * (getUnsafe(xmodID, player) + laneXmod);
 
 		// Main
-		angleX = angleX + getPercent('scrollAngleX', player);
-		angleY = angleY + getPercent('scrollAngleY', player);
-		angleZ = angleZ + getPercent('scrollAngleZ', player);
+		var angleX = getUnsafe(scrollAngleXID, player);
+		var angleY = getUnsafe(scrollAngleYID, player);
+		var angleZ = getUnsafe(scrollAngleZID, player);
 
 		// Curved
-		final shift:Float = params.distance * 0.25 * (1 + getPercent('curvedScrollPeriod', player));
-
-		angleX = angleX + shift * getPercent('curvedScrollX', player);
-		angleY = angleY + shift * getPercent('curvedScrollY', player);
-		angleZ = angleZ + shift * getPercent('curvedScrollZ', player);
+		final cx = getUnsafe(curvedXID, player);
+		final cy = getUnsafe(curvedYID, player);
+		final cz = getUnsafe(curvedZID, player);
+		if (cx != 0 || cy != 0 || cz != 0) {
+			final shift:Float = params.distance * 0.25 * (1 + getUnsafe(curvedPeriodID, player));
+			angleX += shift * cx;
+			angleY += shift * cy;
+			angleZ += shift * cz;
+		}
 
 		// angleY doesnt do anything if angleX and angleZ are disabled
 		if (angleX == 0 && angleZ == 0)
 			return scroll;
 
-		scroll = ModchartUtil.rotate3DVector(scroll, angleX, angleY, angleZ);
-
-		return scroll;
+		return ModchartUtil.rotate3DVectorInto(scroll, angleX, angleY, angleZ, scroll);
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool

@@ -17,10 +17,66 @@ import openfl.display.BlendMode;
 using modchart.backend.util.SortUtil;
 using modchart.backend.util.VectorUtil;
 
+typedef RendererStats = {
+	var drawCommands:Int;
+	var activeArrows:Int;
+	var activeHolds:Int;
+	var activePaths:Int;
+	var vertexCount:Int;
+	var emitTimeMs:Float;
+	var holdSubdivisions:Int;
+}
+
 class CtxRenderer {
 	var ctx:Context;
 
+	public var stats:RendererStats = {
+		drawCommands: 0,
+		activeArrows: 0,
+		activeHolds: 0,
+		activePaths: 0,
+		vertexCount: 0,
+		emitTimeMs: 0,
+		holdSubdivisions: 4
+	};
+
+	public static var adaptiveMaxSubdivisions:Int = 4;
+
+	var __fpsSum:Float = 0;
+	var __fpsFrames:Int = 0;
+	var __lastStamp:Float = 0;
+	static inline final FPS_WINDOW:Int = 24;
+
 	public function new() {}
+
+	inline function updateAdaptiveSubdivisions():Void {
+		if (!Config.ADAPTIVE_HOLD_SUBDIVISIONS) {
+			adaptiveMaxSubdivisions = Config.MAX_HOLD_SUBDIVISIONS;
+			return;
+		}
+		final now = haxe.Timer.stamp();
+		final delta = now - __lastStamp;
+		__lastStamp = now;
+		if (delta <= 0 || delta > 1)
+			return;
+
+		__fpsSum += 1.0 / delta;
+		__fpsFrames++;
+		if (__fpsFrames >= FPS_WINDOW) {
+			final avgFps = __fpsSum / __fpsFrames;
+			final targetFps:Float = flixel.FlxG.drawFramerate > 0 ? flixel.FlxG.drawFramerate : 60;
+			final lowThreshold = Math.max(45.0, targetFps * 0.72);
+			final highThreshold = Math.max(56.0, targetFps * 0.90);
+
+			if (avgFps < lowThreshold && adaptiveMaxSubdivisions > Config.MIN_HOLD_SUBDIVISIONS)
+				adaptiveMaxSubdivisions--;
+			else if (avgFps >= highThreshold && adaptiveMaxSubdivisions < Config.MAX_HOLD_SUBDIVISIONS)
+				adaptiveMaxSubdivisions++;
+
+			__fpsSum = 0;
+			__fpsFrames = 0;
+		}
+	}
 
 	var queue:Array<DrawCommand> = [];
 	var count:Int = 0;
@@ -82,14 +138,25 @@ class CtxRenderer {
 				if (!getVisibility(hold))
 					continue;
 				final cmd = emitHoldCmd(hold);
-				if (cmd != null)
+				if (cmd != null) {
+					stats.activeHolds++;
 					append(cmd);
+				}
 			}
 		}
 	}
 
 	public function emit(items:Array<Array<Array<FlxSprite>>>, playfields:Array<PlayField>) {
+		final tStart = haxe.Timer.stamp();
+		updateAdaptiveSubdivisions();
+
 		count = 0;
+		stats.drawCommands = 0;
+		stats.activeArrows = 0;
+		stats.activeHolds = 0;
+		stats.activePaths = 0;
+		stats.vertexCount = 0;
+		stats.holdSubdivisions = adaptiveMaxSubdivisions;
 
 		final renderPaths = Config.RENDER_ARROW_PATHS;
 		final holdsBehind = Config.HOLDS_BEHIND_STRUM;
@@ -118,8 +185,10 @@ class CtxRenderer {
 				if (renderPaths && receptors != null) {
 					for (r in 0...receptors.length) {
 						final cmd = emitPathCmd(receptors[r]);
-						if (cmd != null)
+						if (cmd != null) {
+							stats.activePaths++;
 							append(cmd);
+						}
 					}
 				}
 
@@ -134,8 +203,10 @@ class CtxRenderer {
 						if (!getVisibility(receptor))
 							continue;
 						final cmd = emitArrowCmd(receptor);
-						if (cmd != null)
+						if (cmd != null) {
+							stats.activeArrows++;
 							append(cmd);
+						}
 					}
 				}
 
@@ -150,8 +221,10 @@ class CtxRenderer {
 						if (!getVisibility(arrow))
 							continue;
 						final cmd = emitArrowCmd(arrow);
-						if (cmd != null)
+						if (cmd != null) {
+							stats.activeArrows++;
 							append(cmd);
+						}
 					}
 				}
 
@@ -162,22 +235,28 @@ class CtxRenderer {
 						if (!getVisibility(attachment))
 							continue;
 						final cmd = emitArrowCmd(attachment);
-						if (cmd != null)
+						if (cmd != null) {
+							stats.activeArrows++;
 							append(cmd);
+						}
 					}
 				}
 			}
 		}
 
-		if (count == 0)
+		if (count == 0) {
+			stats.emitTimeMs = (haxe.Timer.stamp() - tStart) * 1000.0;
 			return;
+		}
 
 		if (count > 1)
 			sortQueue();
 
+		var totalVerts = 0;
 		var i = 0;
 		while (i < count) {
 			var item = queue[i];
+			totalVerts += (item.vertices.length >> 1);
 			final cameras = item.cameras;
 			final sf = item.parent.scrollFactor;
 			for (c in 0...cameras.length) {
@@ -194,6 +273,10 @@ class CtxRenderer {
 			}
 			i++;
 		}
+
+		stats.drawCommands = count;
+		stats.vertexCount = totalVerts;
+		stats.emitTimeMs = (haxe.Timer.stamp() - tStart) * 1000.0;
 	}
 
 	public function append(dc:DrawCommand) {

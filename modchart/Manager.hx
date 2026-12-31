@@ -46,6 +46,14 @@ final class Manager extends FlxBasic {
 	 */
 	public var playfields:Array<PlayField> = [];
 
+	/**
+	 * Lightweight per-frame renderer stats for profiling.
+	 */
+	public var stats(get, never):modchart.backend.graphics.CtxRenderer.RendererStats;
+
+	inline function get_stats()
+		return renderer.stats;
+
 	private var renderer:CtxRenderer;
 
 	public function new() {

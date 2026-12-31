@@ -16,10 +16,15 @@ class Invert extends Modifier {
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
 		final player = params.player;
+		final inv = getUnsafe(invID, player);
+		final flp = getUnsafe(flpID, player);
+		if (inv == 0 && flp == 0)
+			return curPos;
+
 		final invert = -(params.lane % 2 - 0.5) * 2;
 		final flip = (params.lane - 1.5) * -2;
 
-		curPos.x += ARROW_SIZE * (invert * getUnsafe(invID, player) + flip * getUnsafe(flpID, player));
+		curPos.x += ARROW_SIZE * (invert * inv + flip * flp);
 
 		return curPos;
 	}

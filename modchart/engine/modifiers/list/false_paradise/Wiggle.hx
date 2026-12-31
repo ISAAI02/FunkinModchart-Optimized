@@ -5,16 +5,25 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class Wiggle extends Modifier {
+	var wiggleID:Int;
+	var rotateZID:Int;
+
+	public function new(pf) {
+		super(pf);
+		wiggleID = findID('wiggle');
+		rotateZID = findID('rotateZ');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		var wiggle = getPercent('wiggle', params.player);
+		final wiggle = getUnsafe(wiggleID, params.player);
 		curPos.x += sin(params.curBeat) * wiggle * 20;
 		curPos.y += sin(params.curBeat + 1) * wiggle * 20;
 
-		setPercent('rotateZ', (sin(params.curBeat) * 0.2 * wiggle) * FlxAngle.TO_DEG);
+		setUnsafe(rotateZID, (sin(params.curBeat) * 0.2 * wiggle) * FlxAngle.TO_DEG);
 
 		return curPos;
 	}
 
 	override public function shouldRun(params:ModifierParameters):Bool
-		return getPercent('wiggle', params.player) != 0;
+		return getUnsafe(wiggleID, params.player) != 0;
 }

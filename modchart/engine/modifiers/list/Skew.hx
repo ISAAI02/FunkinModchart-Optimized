@@ -1,30 +1,39 @@
 package modchart.engine.modifiers.list;
 
+import haxe.ds.Vector;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
 class Skew extends Modifier {
+	static inline final MAX_CACHED_LANES:Int = 16;
+
 	var xID = 0;
 	var yID = 0;
+	var xLaneIDs:Vector<Int>;
+	var yLaneIDs:Vector<Int>;
 
 	public function new(pf) {
 		super(pf);
 
 		xID = findID('skewX');
 		yID = findID('skewY');
+		xLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		yLaneIDs = new Vector<Int>(MAX_CACHED_LANES);
+		for (l in 0...MAX_CACHED_LANES) {
+			xLaneIDs[l] = findID('skewX$l');
+			yLaneIDs[l] = findID('skewY$l');
+		}
 	}
 
 	override public function visuals(data:VisualParameters, params:ModifierParameters):VisualParameters {
-		final receptorName = Std.string(params.lane);
+		final lane = params.lane;
 		final player = params.player;
+		final inCache = lane >= 0 && lane < MAX_CACHED_LANES;
 
-		final x = getUnsafe(xID, player) + getPercent('skewX' + receptorName, player);
-		final y = getUnsafe(yID, player) + getPercent('skewY' + receptorName, player);
-
-		data.skewX += x;
-		data.skewY += y;
+		data.skewX += getUnsafe(xID, player) + (inCache ? getUnsafe(xLaneIDs[lane], player) : getPercent('skewX' + Std.string(lane), player));
+		data.skewY += getUnsafe(yID, player) + (inCache ? getUnsafe(yLaneIDs[lane], player) : getPercent('skewY' + Std.string(lane), player));
 
 		return data;
 	}

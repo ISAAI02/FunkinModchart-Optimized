@@ -4,14 +4,21 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
 class ZigZag extends Modifier {
+	var zigzagID:Int;
+
+	public function new(pf) {
+		super(pf);
+		zigzagID = findID('zigZag');
+	}
+
 	override public function render(curPos:Vector3, params:ModifierParameters) {
-		final zigzag = getPercent('zigZag', params.player);
+		final zigzag = getUnsafe(zigzagID, params.player);
 
 		if (zigzag == 0)
 			return curPos;
 
-		var theta = -params.distance / ARROW_SIZE * Math.PI;
-		var outRelative = Math.acos(cos(theta + Math.PI / 2)) / Math.PI * 2 - 1;
+		final theta = -params.distance / ARROW_SIZE * Math.PI;
+		final outRelative = Math.acos(cos(theta + Math.PI / 2)) / Math.PI * 2 - 1;
 
 		curPos.x += outRelative * ARROW_SIZEDIV2 * zigzag;
 
