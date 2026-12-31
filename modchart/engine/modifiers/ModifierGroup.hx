@@ -112,6 +112,8 @@ final class ModifierGroup {
 		for (i in 0...len) {
 			final mod = mods[i];
 			if (mod.isEnabled(player)) {
+				if (@:privateAccess mod._fmHasPrepare)
+					mod.prepareFrame(player, _frameSongTime, _frameCurBeat);
 				if (@:privateAccess mod._fmHasPos)
 					__activePosMods[pOut++] = mod;
 				if (@:privateAccess mod._fmHasVis)
@@ -260,6 +262,15 @@ final class ModifierGroup {
 		var newModifier = Type.createInstance(modifierClass, [playfield]);
 		__addModifier(lowerName, newModifier);
 	}
+
+	public inline function getModID(name:String):Int
+		return @:privateAccess percents.__hashKey(name);
+
+	public inline function setPercentByID(id:Int, value:Float, player:Int = -1):Void
+		__setUnsafe(id, value, player);
+
+	public inline function getPercentByID(id:Int, player:Int):Float
+		return __getUnsafe(id, player);
 
 	public inline function setPercent(name:String, value:Float, player:Int = -1) {
 		final possiblePercs = percents.get(name);

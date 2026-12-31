@@ -16,6 +16,10 @@ private final class BeatAxisIDs {
 	public var offsetID:Int;
 	public var multID:Int;
 	public var laneValIDs:Vector<Int>;
+	public var pBaseVal:Float = 0;
+	public var pPulse:Float = 0;
+	public var pMultScale:Float = 0;
+	public var pAnyLane:Bool = false;
 
 	public function new(mod:Beat, axis:String, maxLanes:Int) {
 		valID = mod.findID('beat$axis');
@@ -39,6 +43,7 @@ class Beat extends Modifier {
 	var axisX:BeatAxisIDs;
 	var axisY:BeatAxisIDs;
 	var axisZ:BeatAxisIDs;
+	var _prepPlayer:Int = -1;
 
 	public function new(pf) {
 		super(pf);
@@ -52,6 +57,70 @@ class Beat extends Modifier {
 		axisZ = new BeatAxisIDs(this, 'z', MAX_CACHED_LANES);
 		_fmHasVis = false;
 		_fmSkipShouldRun = true;
+		_fmHasPrepare = true;
+	}
+
+	inline function prepareAxis(ids:BeatAxisIDs, player:Int, curBeat:Float):Void {
+		ids.pBaseVal = getUnsafe(ids.valID, player);
+		var anyLane = false;
+		final lanes = ids.laneValIDs;
+		for (l in 0...MAX_CACHED_LANES) {
+			if (getUnsafe(lanes[l], player) != 0) {
+				anyLane = true;
+				break;
+			}
+		}
+		ids.pAnyLane = anyLane;
+		if (ids.pBaseVal == 0 && !anyLane) {
+			ids.pPulse = 0;
+			return;
+		}
+		final speed = getUnsafe(ids.speedID, player);
+		final offset = getUnsafe(ids.offsetID, player);
+		final mult = getUnsafe(ids.multID, player);
+		ids.pMultScale = 0.01 * (1 + mult);
+
+		var fBeat = ((curBeat * speed) + offset) + fAccelTime;
+		if (fBeat <= 0) {
+			ids.pPulse = 0;
+			return;
+		}
+		final bEvenBeat = Std.int(fBeat) % 2 != 0;
+		fBeat = (fBeat % 1 + 1) % 1;
+		if (fBeat >= fTotalTime) {
+			ids.pPulse = 0;
+			return;
+		}
+		var fAmount:Float;
+		if (fBeat < fAccelTime) {
+			final t = fBeat * zeroOneFactor;
+			fAmount = t * t;
+		} else {
+			final fcBeat = fBeat * oneZeroFactor;
+			fAmount = (1 - fcBeat) * (1 + fcBeat);
+		}
+		if (bEvenBeat)
+			fAmount *= -1;
+		ids.pPulse = 20 * fAmount;
+	}
+
+	override public function prepareFrame(player:Int, songTime:Float, curBeat:Float):Void {
+		_prepPlayer = player;
+		prepareAxis(axisBase, player, curBeat);
+		prepareAxis(axisX, player, curBeat);
+		prepareAxis(axisY, player, curBeat);
+		prepareAxis(axisZ, player, curBeat);
+	}
+
+	@:noCompletion private inline function computePrepared(ids:BeatAxisIDs, distance:Float, player:Int, lane:Int):Float {
+		final pulse = ids.pPulse;
+		if (pulse == 0)
+			return 0;
+		final laneVal = (ids.pAnyLane && lane >= 0 && lane < MAX_CACHED_LANES) ? getUnsafe(ids.laneValIDs[lane], player) : 0;
+		final amount = ids.pBaseVal + laneVal;
+		if (amount == 0)
+			return 0;
+		return pulse * cos(distance * ids.pMultScale) * amount;
 	}
 
 	inline function hasAxis(ids:BeatAxisIDs, player:Int):Bool {
@@ -122,6 +191,15 @@ class Beat extends Modifier {
 	override public function render(curPos:Vector3, params:ModifierParameters) {
 		final player = params.player;
 		final lane = params.lane;
+
+		if (@:privateAccess pf.modifiers._frameActive && _prepPlayer == player) {
+			final dist = params.distance;
+			curPos.x += computePrepared(axisBase, dist, player, lane);
+			curPos.x += computePrepared(axisX, dist, player, lane);
+			curPos.y += computePrepared(axisY, dist, player, lane);
+			curPos.z += computePrepared(axisZ, dist, player, lane);
+			return curPos;
+		}
 
 		curPos.x += computeBeat(axisBase, params, player, lane);
 		curPos.x += computeBeat(axisX, params, player, lane);

@@ -12,6 +12,11 @@ class Square extends Modifier {
 	var sqOffsetID:Int;
 	var sqPeriodID:Int;
 
+	var _prepPlayer:Int = -1;
+	var _sqVal:Float = 0;
+	var _offset:Float = 0;
+	var _scale:Float = 0;
+
 	public function new(pf) {
 		super(pf);
 		sqID = findID('square');
@@ -19,12 +24,29 @@ class Square extends Modifier {
 		sqPeriodID = findID('squarePeriod');
 		_fmHasVis = false;
 		_fmSkipShouldRun = true;
+		_fmHasPrepare = true;
+	}
+
+	override public function prepareFrame(player:Int, songTime:Float, curBeat:Float):Void {
+		_prepPlayer = player;
+		_sqVal = getUnsafe(sqID, player);
+		if (_sqVal == 0)
+			return;
+		_offset = getUnsafe(sqOffsetID, player);
+		final period = getUnsafe(sqPeriodID, player);
+		_scale = Math.PI / (ARROW_SIZE + (period * ARROW_SIZE));
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
 		final player = params.player;
-		final squarep = getUnsafe(sqID, player);
+		if (@:privateAccess pf.modifiers._frameActive && _prepPlayer == player) {
+			if (_sqVal == 0)
+				return curPos;
+			curPos.x += _sqVal * square((params.distance + _offset) * _scale);
+			return curPos;
+		}
 
+		final squarep = getUnsafe(sqID, player);
 		if (squarep == 0)
 			return curPos;
 

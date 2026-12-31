@@ -68,7 +68,7 @@ using StringTools;
 				entryPerc = possibleLastEvent.target;
 			}
 		} else {
-			entryPerc = event.getModPercent(event.name, event.player);
+			entryPerc = event.modID >= 0 ? event.getModPercentByID(event.modID, event.player) : event.getModPercent(event.name, event.player);
 		}
 
 		return entryPerc;

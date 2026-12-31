@@ -75,6 +75,15 @@ final class PlayField extends FlxSprite {
 		updateHitbox();
 	}
 
+	public inline function getModID(name:String):Int
+		return modifiers.getModID(name);
+
+	public inline function setPercentByID(id:Int, value:Float, player:Int = -1):Void
+		modifiers.setPercentByID(id, value, player);
+
+	public inline function getPercentByID(id:Int, player:Int):Float
+		return modifiers.getPercentByID(id, player);
+
 	public inline function setPercent(name:String, value:Float, player:Int = -1)
 		return modifiers.setPercent(name, value, player);
 
@@ -91,46 +100,59 @@ final class PlayField extends FlxSprite {
 		events.add(event);
 	}
 
-	public inline function set(name:String, beat:Float, value:Float, player:Int = -1):Void {
+	// Fast numeric-ID timeline API (zero String hashing / lookup, no recursion)
+	public inline function setByID(id:Int, beat:Float, value:Float, player:Int = -1):Void {
 		if (player == -1) {
 			for (curField in 0...Adapter.instance.getPlayerCount())
-				set(name, beat, value, curField);
+				addEvent(SetEvent.createByID(id, beat, value, curField, events));
 			return;
 		}
+		addEvent(SetEvent.createByID(id, beat, value, player, events));
+	}
 
-		addEvent(new SetEvent(name.toLowerCase(), beat, value, player, events));
+	public inline function easeByID(id:Int, beat:Float, length:Float, value:Float = 1, easeFunc:EaseFunction, player:Int = -1):Void {
+		if (player == -1) {
+			for (curField in 0...Adapter.instance.getPlayerCount())
+				addEvent(EaseEvent.createByID(id, beat, length, value, easeFunc, curField, events));
+			return;
+		}
+		addEvent(EaseEvent.createByID(id, beat, length, value, easeFunc, player, events));
+	}
+
+	public inline function addByID(id:Int, beat:Float, length:Float, addition:Float = 1, easeFunc:EaseFunction, player:Int = -1):Void {
+		if (player == -1) {
+			for (curField in 0...Adapter.instance.getPlayerCount())
+				addEvent(AddEvent.createByID(id, beat, length, addition, easeFunc, curField, events));
+			return;
+		}
+		addEvent(AddEvent.createByID(id, beat, length, addition, easeFunc, player, events));
+	}
+
+	public inline function setAddByID(id:Int, beat:Float, valueToAdd:Float, player:Int = -1):Void {
+		final value = getPercentByID(id, player == -1 ? 0 : player) + valueToAdd;
+		if (player == -1) {
+			for (curField in 0...Adapter.instance.getPlayerCount())
+				addEvent(SetEvent.createByID(id, beat, value, curField, events));
+			return;
+		}
+		addEvent(SetEvent.createByID(id, beat, value, player, events));
+	}
+
+	// Legacy String-based API (delegates to numeric-ID core)
+	public inline function set(name:String, beat:Float, value:Float, player:Int = -1):Void {
+		setByID(getModID(name), beat, value, player);
 	}
 
 	public inline function ease(name:String, beat:Float, length:Float, value:Float = 1, easeFunc:EaseFunction, player:Int = -1):Void {
-		if (player == -1) {
-			for (curField in 0...Adapter.instance.getPlayerCount())
-				ease(name, beat, length, value, easeFunc, curField);
-			return;
-		}
-
-		addEvent(new EaseEvent(name, beat, length, value, easeFunc, player, events));
+		easeByID(getModID(name), beat, length, value, easeFunc, player);
 	}
 
 	public inline function add(name:String, beat:Float, length:Float, addition:Float = 1, easeFunc:EaseFunction, player:Int = -1):Void {
-		if (player == -1) {
-			for (curField in 0...Adapter.instance.getPlayerCount())
-				add(name, beat, length, addition, easeFunc, curField);
-			return;
-		}
-
-		addEvent(new AddEvent(name, beat, length, addition, easeFunc, player, events));
+		addByID(getModID(name), beat, length, addition, easeFunc, player);
 	}
 
 	public inline function setAdd(name:String, beat:Float, valueToAdd:Float, player:Int = -1):Void {
-		var addition = getPercent(name, player == -1 ? 0 : player);
-		var value = addition + valueToAdd;
-		if (player == -1) {
-			for (curField in 0...Adapter.instance.getPlayerCount())
-				set(name, beat, value, curField);
-			return;
-		}
-
-		addEvent(new SetEvent(name.toLowerCase(), beat, value, player, events));
+		setAddByID(getModID(name), beat, valueToAdd, player);
 	}
 
 	public inline function repeater(beat:Float, length:Float, callback:Event->Void):Void

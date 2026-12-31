@@ -4,6 +4,7 @@ import haxe.macro.Compiler;
 
 class Adapter {
 	public static var instance:IAdapter;
+	public static var fastInstance:IFastAdapter;
 	private static var ENGINE_NAME:String = Compiler.getDefine("FM_ENGINE");
 
 	public static function init() {
@@ -25,5 +26,6 @@ class Adapter {
 		#end
 
 		instance = adapter;
+		fastInstance = Std.isOfType(adapter, IFastAdapter) ? cast adapter : new LegacyAdapterBridge(adapter);
 	}
 }

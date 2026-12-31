@@ -11,10 +11,14 @@ import flixel.tweens.FlxEase;
 class AddEvent extends EaseEvent {
 	public var addAmount:Float = 0.;
 
-	public function new(mod:String, beat:Float, len:Float, addition:Float, ease:EaseFunction, player:Int, parent:EventManager) {
-		super(mod, beat, len, addAmount = addition, ease, player, parent);
+	public function new(mod:String, beat:Float, len:Float, addition:Float, ease:EaseFunction, player:Int, parent:EventManager, ?preModID:Int = -1) {
+		super(mod, beat, len, addAmount = addition, ease, player, parent, preModID);
 
 		type = ADD;
+	}
+
+	public static inline function createByID(modID:Int, beat:Float, len:Float, addition:Float, ease:EaseFunction, player:Int, parent:EventManager):AddEvent {
+		return new AddEvent(null, beat, len, addition, ease, player, parent, modID);
 	}
 
 	override function update(curBeat:Float) {

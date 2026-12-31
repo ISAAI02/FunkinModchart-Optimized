@@ -18,13 +18,15 @@ import flixel.FlxCamera;
 import flixel.FlxG;
 import flixel.FlxSprite;
 import modchart.Manager;
+import modchart.backend.standalone.FrameSnapshot;
 import modchart.backend.standalone.IAdapter;
+import modchart.backend.standalone.IFastAdapter;
 
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-class Psych implements IAdapter {
+class Psych implements IFastAdapter {
 	private var __fCrochet:Float = 0;
 	private var __cachedItems:Array<Array<Array<FlxSprite>>> = [[[], [], [], []], [[], [], [], []]];
 	private var __cachedStrums:Array<Array<Strum>> = [[null, null, null, null], [null, null, null, null]];
@@ -206,6 +208,120 @@ class Psych implements IAdapter {
 
 	public function getCurrentScrollSpeed():Float {
 		return PlayState.instance.songSpeed * .45;
+	}
+
+	// Fast-path: populates a flat FrameSnapshot directly from PlayState (zero per-arrow virtual calls)
+	public function fillFrame(snapshot:FrameSnapshot):Void {
+		snapshot.reset();
+		final ps = PlayState.instance;
+		final flxH = FlxG.height;
+		final swagW = Note.swagWidth;
+		final downScroll = getDownscroll();
+		__cachedDownscroll = downScroll;
+		__frameCached = true;
+
+		snapshot.songPosition = Conductor.songPosition;
+		@:privateAccess snapshot.curBeat = ps.curDecBeat;
+		snapshot.crochet = Conductor.crochet;
+		snapshot.scrollSpeed = ps.songSpeed * 0.45;
+		snapshot.keyCount = 4;
+		snapshot.playerCount = 2;
+		snapshot.downscroll = downScroll;
+
+		for (p in 0...__cachedStrums.length) {
+			final row = __cachedStrums[p];
+			if (row != null) {
+				for (l in 0...row.length) {
+					row[l] = null;
+					__cachedRecX[p][l] = 0;
+					__cachedRecY[p][l] = 0;
+				}
+			}
+		}
+
+		final strumMembers = ps.strumLineNotes.members;
+		for (i in 0...strumMembers.length) {
+			final strumNote = strumMembers[i];
+			if (strumNote == null || !strumNote.alive)
+				continue;
+			@:privateAccess {
+				final p = strumNote.player;
+				final lane = strumNote.noteData;
+				snapshot.ensurePlayer(p);
+				if (__cachedStrums[p] == null) {
+					__cachedStrums[p] = [];
+					__cachedRecX[p] = [];
+					__cachedRecY[p] = [];
+				}
+				final rx = strumNote.x;
+				final ry = downScroll ? (flxH - strumNote.y - swagW) : strumNote.y;
+				__cachedStrums[p][lane] = strumNote;
+				__cachedRecX[p][lane] = rx;
+				__cachedRecY[p][lane] = ry;
+				snapshot.setReceptorDefault(p, lane, rx, ry);
+				snapshot.receptors[p].push(strumNote);
+				snapshot.receptorLane[p].push(lane);
+				snapshot.receptorTime[p].push(0);
+			}
+		}
+
+		final holdLen = __fCrochet;
+		final noteMembers = ps.notes.members;
+		for (i in 0...noteMembers.length) {
+			final note = noteMembers[i];
+			if (note == null || !note.alive || note.alpha <= 0)
+				continue;
+			final p = note.mustPress ? 1 : 0;
+			snapshot.ensurePlayer(p);
+			if (note.isSustainNote) {
+				final isEnd = note.nextNote != null && !note.nextNote.isSustainNote;
+				var subdivs = 1;
+				if (note.frame != null && note.frame.frame != null) {
+					final pxLen = note.frame.frame.height * Math.abs(note.scale.y);
+					if (isEnd)
+						subdivs = pxLen <= 40 ? 1 : 2;
+					else if (pxLen <= 40)
+						subdivs = 1;
+					else if (pxLen <= 75)
+						subdivs = 2;
+					else if (pxLen <= 120)
+						subdivs = 3;
+					else
+						subdivs = 4;
+				}
+				snapshot.holds[p].push(note);
+				snapshot.holdLane[p].push(note.noteData);
+				snapshot.holdTime[p].push(note.strumTime);
+				snapshot.holdParentTime[p].push(note.parent != null ? note.parent.strumTime : note.strumTime);
+				snapshot.holdLen[p].push(holdLen);
+				snapshot.holdIsEnd[p].push(isEnd);
+				snapshot.holdHit[p].push(note.wasGoodHit);
+				snapshot.holdSubdivs[p].push(subdivs);
+			} else {
+				snapshot.arrows[p].push(note);
+				snapshot.arrowLane[p].push(note.noteData);
+				snapshot.arrowTime[p].push(note.strumTime);
+			}
+		}
+
+		#if (FM_ENGINE_VERSION >= "1.0")
+		final splashMembers = ps.grpNoteSplashes.members;
+		for (i in 0...splashMembers.length) {
+			final splash = splashMembers[i];
+			if (splash == null || !splash.alive || !splash.active || splash.alpha <= 0)
+				continue;
+			@:privateAccess {
+				final baby = splash.babyArrow;
+				if (baby != null) {
+					final p = baby.player;
+					snapshot.ensurePlayer(p);
+					snapshot.attachments[p].push(splash);
+					snapshot.attachLane[p].push(baby.noteData);
+					snapshot.attachTime[p].push(0);
+				}
+			}
+		}
+		#end
 	}
 
 	// 0 receptors

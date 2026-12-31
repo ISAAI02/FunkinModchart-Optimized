@@ -1,6 +1,5 @@
 package modchart.engine.events;
 
-import haxe.ds.StringMap;
 import haxe.ds.Vector;
 import modchart.backend.util.ModchartUtil;
 import modchart.engine.PlayField;
@@ -12,8 +11,8 @@ import modchart.events.types.*;
 #end
 @:allow(modchart.engine.events.Event)
 class EventManager {
-	private var table:StringMap<Array<Vector<Event>>> = new StringMap();
-	private var tableCounts:StringMap<Array<Int>> = new StringMap();
+	// Dynamic per-(modID, player) sorted event lists (no StringMap, no 256-event cap)
+	private var tableByID:Array<Array<Array<Event>>> = [];
 	private var eventList:Vector<Event> = new Vector<Event>(256);
 	private var eventCount:Int = 0;
 	private var firstActiveIndex:Int = 0;
@@ -26,33 +25,41 @@ class EventManager {
 	}
 
 	public function add(event:Event) {
-		if (event.name != null) {
-			final lwr = event.name.toLowerCase();
-			var player = event.player;
+		if (event.modID < 0 && event.name != null)
+			event.modID = @:privateAccess pf.modifiers.__findID(event.name);
 
-			var entry = table.get(lwr);
-			var counts = tableCounts.get(lwr);
+		final id = event.modID;
+		final player = event.player;
+		if (id >= 0 && player >= 0) {
+			if (id >= tableByID.length)
+				tableByID.resize(id + 1);
+			var entry = tableByID[id];
 			if (entry == null) {
 				entry = [];
-				counts = [];
-				table.set(lwr, entry);
-				tableCounts.set(lwr, counts);
+				tableByID[id] = entry;
 			}
-			if (entry[player] == null) {
-				entry[player] = new Vector<Event>(256);
-				counts[player] = 0;
-				event.prev = null;
-			} else {
-				final len = counts[player];
-				if (len > 0)
-					event.prev = entry[player][len - 1];
+			if (player >= entry.length)
+				entry.resize(player + 1);
+			var list = entry[player];
+			if (list == null) {
+				list = [];
+				entry[player] = list;
 			}
-			insertSortedAt(entry[player], counts[player], event, false);
-			if (counts[player] < entry[player].length)
-				counts[player]++;
+
+			// Insert sorted by beat and maintain exact prev linkage even on out-of-order inserts
+			var pos = list.length;
+			list.push(event);
+			while (pos > 0 && cmpBeat(event, list[pos - 1]) < 0) {
+				list[pos] = list[pos - 1];
+				pos--;
+			}
+			list[pos] = event;
+			event.prev = pos > 0 ? list[pos - 1] : null;
+			if (pos + 1 < list.length)
+				list[pos + 1].prev = event;
 		}
 
-		insertSortedAt(eventList, eventCount, event, true);
+		insertEventSorted(event);
 		if (event.beat <= lastBeat)
 			firstActiveIndex = 0;
 		eventCount++;
@@ -87,25 +94,21 @@ class EventManager {
 		return event.prev;
 	}
 
-	private function insertSortedAt(vec:Vector<Event>, len:Int, event:Event, resize:Bool = false) {
-		if (len >= vec.length) {
-			if (!resize)
-				return;
-			var newVec = new Vector<Event>(vec.length + 64);
-
-			Vector.blit(vec, 0, newVec, 0, vec.length);
-			vec = newVec;
-			// only applies to main list
-			eventList = vec;
+	private function insertEventSorted(event:Event) {
+		final len = eventCount;
+		if (len >= eventList.length) {
+			final newCap = eventList.length + (eventList.length >> 1);
+			final newVec = new Vector<Event>(newCap > len ? newCap : len + 64);
+			Vector.blit(eventList, 0, newVec, 0, eventList.length);
+			eventList = newVec;
 		}
 
-		// insert already sorted
 		var pos = len;
-		while (pos > 0 && cmpBeat(event, vec[pos - 1]) < 0) {
-			vec[pos] = vec[pos - 1];
+		while (pos > 0 && cmpBeat(event, eventList[pos - 1]) < 0) {
+			eventList[pos] = eventList[pos - 1];
 			pos--;
 		}
-		vec[pos] = event;
+		eventList[pos] = event;
 	}
 
 	private inline function cmpBeat(a:Event, b:Event):Int {

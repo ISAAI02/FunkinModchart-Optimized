@@ -127,7 +127,17 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 	override public function prepare(item:FlxSprite):Null<DrawCommand> {
 		final lane = Adapter.instance.getLaneFromArrow(item);
 		final fn = Adapter.instance.getPlayerFromArrow(item);
+		return prepareFast(
+			item,
+			lane,
+			fn,
+			Adapter.instance.getSongPosition(),
+			Adapter.instance.getDefaultReceptorX(lane, fn),
+			Adapter.instance.getDefaultReceptorY(lane, fn)
+		);
+	}
 
+	public function prepareFast(item:FlxSprite, lane:Int, fn:Int, songPos:Float, recX:Float, recY:Float):Null<DrawCommand> {
 		final canUseLast = fn == __lastPlayer;
 
 		final pathAlpha = canUseLast ? __lastAlpha : @:privateAccess parent.modifiers.__getUnsafe(_pathAlphaID, fn);
@@ -146,7 +156,6 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 
 		final limit = 1800 + Config.ARROW_PATHS_CONFIG.LENGTH;
 		final interval = limit / divisions;
-		final songPos = Adapter.instance.getSongPosition();
 
 		final segs = divisions - 1;
 		updateTris(divisions);
@@ -159,8 +168,8 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 		var tID:Int = 0;
 
 		pathVector.setTo(
-			Adapter.instance.getDefaultReceptorX(lane, fn) + Manager.ARROW_SIZEDIV2,
-			Adapter.instance.getDefaultReceptorY(lane, fn) + Manager.ARROW_SIZEDIV2,
+			recX + Manager.ARROW_SIZEDIV2,
+			recY + Manager.ARROW_SIZEDIV2,
 			0
 		);
 

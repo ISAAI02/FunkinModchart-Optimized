@@ -15,6 +15,11 @@ class Bounce extends Modifier {
 	var bSpeedID:Int;
 	var bOffsetID:Int;
 
+	var _prepPlayer:Int = -1;
+	var _dx:Float = 0;
+	var _dy:Float = 0;
+	var _dz:Float = 0;
+
 	public function new(pf) {
 		super(pf);
 		bID = findID('bounce');
@@ -25,10 +30,37 @@ class Bounce extends Modifier {
 		bOffsetID = findID('bounceOffset');
 		_fmHasVis = false;
 		_fmSkipShouldRun = true;
+		_fmHasPrepare = true;
+	}
+
+	override public function prepareFrame(player:Int, songTime:Float, curBeat:Float):Void {
+		_prepPlayer = player;
+		final xVal = getUnsafe(bXID, player);
+		final yVal = getUnsafe(bID, player) + getUnsafe(bYID, player);
+		final zVal = getUnsafe(bZID, player);
+		if (xVal == 0 && yVal == 0 && zVal == 0) {
+			_dx = 0;
+			_dy = 0;
+			_dz = 0;
+			return;
+		}
+		final speed = getUnsafe(bSpeedID, player);
+		final offset = getUnsafe(bOffsetID, player);
+		final bounce = Math.abs(sin((curBeat + offset) * (1 + speed) * Math.PI)) * ARROW_SIZE;
+		_dx = bounce * xVal;
+		_dy = bounce * yVal;
+		_dz = bounce * zVal;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
 		final player = params.player;
+		if (@:privateAccess pf.modifiers._frameActive && _prepPlayer == player) {
+			curPos.x += _dx;
+			curPos.y += _dy;
+			curPos.z += _dz;
+			return curPos;
+		}
+
 		final xVal = getUnsafe(bXID, player);
 		final yVal = getUnsafe(bID, player) + getUnsafe(bYID, player);
 		final zVal = getUnsafe(bZID, player);

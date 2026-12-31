@@ -104,6 +104,28 @@ final class Manager extends FlxBasic {
 		iteratePlayfields((pf) -> pf.addScriptedModifier(name, instance), field);
 
 	/**
+	 * Resolves a numeric modifier ID (case-insensitive) for use with the fast `*ByID` API.
+	 */
+	public inline function getModID(name:String, field:Int = 0):Int {
+		final possiblePlayfield = playfields[field];
+		return possiblePlayfield != null ? possiblePlayfield.getModID(name) : -1;
+	}
+
+	/**
+	 * Fast numeric-ID variant of `setPercent` (skips String hashing on every call).
+	 */
+	public inline function setPercentByID(id:Int, value:Float, player:Int = -1, field:Int = -1)
+		iteratePlayfields((pf) -> pf.setPercentByID(id, value, player), field);
+
+	/**
+	 * Fast numeric-ID variant of `getPercent` (skips String hashing on every call).
+	 */
+	public inline function getPercentByID(id:Int, player:Int = 0, field:Int = 0):Float {
+		final possiblePlayfield = playfields[field];
+		return possiblePlayfield != null ? possiblePlayfield.getPercentByID(id, player) : 0.;
+	}
+
+	/**
 	 * Sets the percent for a specific modifier for all playfields or a specific one.
 	 *
 	 * @param name The name of the modifier.
@@ -139,6 +161,21 @@ final class Manager extends FlxBasic {
 	 */
 	public inline function addEvent(event:Event, field:Int = -1)
 		iteratePlayfields((pf) -> pf.addEvent(event), field);
+
+	/**
+	 * Fast numeric-ID timeline variants (skip String hashing and StringMap lookup).
+	 */
+	public inline function setByID(id:Int, beat:Float, value:Float, player:Int = -1, field:Int = -1)
+		iteratePlayfields((pf) -> pf.setByID(id, beat, value, player), field);
+
+	public inline function easeByID(id:Int, beat:Float, length:Float, value:Float = 1, easeFunc:EaseFunction, player:Int = -1, field:Int = -1)
+		iteratePlayfields((pf) -> pf.easeByID(id, beat, length, value, easeFunc, player), field);
+
+	public inline function addByID(id:Int, beat:Float, length:Float, value:Float = 1, easeFunc:EaseFunction, player:Int = -1, field:Int = -1)
+		iteratePlayfields((pf) -> pf.addByID(id, beat, length, value, easeFunc, player), field);
+
+	public inline function setAddByID(id:Int, beat:Float, value:Float, player:Int = -1, field:Int = -1)
+		iteratePlayfields((pf) -> pf.setAddByID(id, beat, value, player), field);
 
 	/**
 	 * Sets a specific value at a certain beat for all playfields or a specific one.
@@ -258,14 +295,10 @@ final class Manager extends FlxBasic {
 	}
 
 	/**
-	 * Draws all playfields.
+	 * Draws all playfields using the flat `FrameSnapshot` fast path.
 	 */
 	override function draw():Void {
-		var playerItems:Array<Array<Array<FlxSprite>>> = Adapter.instance.getArrowItems();
-
-		if (playerItems == null)
-			return;
-		renderer.emit(playerItems, playfields);
+		renderer.emitSnapshot(playfields);
 	}
 
 	/**

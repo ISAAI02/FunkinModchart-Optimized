@@ -309,6 +309,41 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	var __lastPlayer:Int = -1;
 
 	override public function prepare(item:FlxSprite):Null<DrawCommand> {
+		if (item.alpha <= 0 || item.frame == null || item.frame.frame == null)
+			return null;
+
+		final player = Adapter.instance.getPlayerFromArrow(item);
+		final lane = Adapter.instance.getLaneFromArrow(item);
+		return prepareFast(
+			item,
+			player,
+			lane,
+			Adapter.instance.arrowHit(item),
+			Adapter.instance.getSongPosition(),
+			Adapter.instance.getTimeFromArrow(item),
+			Adapter.instance.getDefaultReceptorX(lane, player),
+			Adapter.instance.getDefaultReceptorY(lane, player),
+			Adapter.instance.getHoldParentTime(item),
+			Adapter.instance.isHoldEnd(item),
+			Adapter.instance.getHoldLength(item),
+			Adapter.instance.getHoldSubdivisions(item)
+		);
+	}
+
+	public function prepareFast(
+		item:FlxSprite,
+		player:Int,
+		lane:Int,
+		isHitten:Bool,
+		songPos:Float,
+		itemHitTime:Float,
+		recX:Float,
+		recY:Float,
+		parentTime:Float,
+		isHoldEnd:Bool,
+		holdLen:Float,
+		holdSubdivs:Int
+	):Null<DrawCommand> {
 		if (item.alpha <= 0 || item.frame == null || item.frame.frame == null) {
 			return null;
 		}
@@ -318,21 +353,15 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			Manager.HOLD_SIZEDIV2 = item.width * .5;
 		}
 
-		var HOLD_SUBDIVISIONS = Adapter.instance.getHoldSubdivisions(item);
+		var HOLD_SUBDIVISIONS = holdSubdivs;
 		if (Config.ADAPTIVE_HOLD_SUBDIVISIONS && HOLD_SUBDIVISIONS > CtxRenderer.adaptiveMaxSubdivisions)
 			HOLD_SUBDIVISIONS = CtxRenderer.adaptiveMaxSubdivisions;
 		if (HOLD_SUBDIVISIONS <= 0)
 			return null;
 
-		final player = Adapter.instance.getPlayerFromArrow(item);
-		final lane = Adapter.instance.getLaneFromArrow(item);
-		final isHitten = Adapter.instance.arrowHit(item);
-		final songPos = Adapter.instance.getSongPosition();
-		final itemHitTime = Adapter.instance.getTimeFromArrow(item);
-
 		__holdBasePos.setTo(
-			Manager.ARROW_SIZEDIV2 + Adapter.instance.getDefaultReceptorX(lane, player),
-			Manager.ARROW_SIZEDIV2 + Adapter.instance.getDefaultReceptorY(lane, player),
+			Manager.ARROW_SIZEDIV2 + recX,
+			Manager.ARROW_SIZEDIV2 + recY,
 			0
 		);
 
@@ -357,7 +386,6 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		}
 		__lastPlayer = player;
 
-		final parentTime = Adapter.instance.getHoldParentTime(item);
 		final parentDistance = Math.max(0, parentTime - songPos);
 		final size = item.frame.frame.width * item.scale.x * .5;
 		__holdParentData.hitTime = parentTime;
@@ -377,9 +405,8 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			hasHoldRot = ModchartUtil.buildRotationQuaternion(__rotateX, __rotateY, __rotateZ, _holdRotQ);
 		}
 
-		final isHoldEnd:Bool = Adapter.instance.isHoldEnd(item);
 		final holdHeight:Float = item.frame.frame.height * item.scale.y * Config.HOLD_END_SCALE;
-		final holdTimeInterval:Float = (Adapter.instance.getHoldLength(item) * ((isHoldEnd ? (Config.PREVENT_SCALED_HOLD_END ? 1 : 0.5) * Config.HOLD_END_SCALE : 1))) / HOLD_SUBDIVISIONS;
+		final holdTimeInterval:Float = (holdLen * ((isHoldEnd ? (Config.PREVENT_SCALED_HOLD_END ? 1 : 0.5) * Config.HOLD_END_SCALE : 1))) / HOLD_SUBDIVISIONS;
 		final timeC2 = FlxG.height * 0.25 * __centered2;
 		final srcColor = item.colorTransform;
 		final srcRM = srcColor != null ? srcColor.redMultiplier : 1.0;

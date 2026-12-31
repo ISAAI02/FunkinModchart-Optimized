@@ -11,6 +11,8 @@ import flixel.util.FlxSort;
 import haxe.ds.IntMap;
 import haxe.ds.Vector;
 import modchart.backend.graphics.renderers.*;
+import modchart.backend.standalone.FrameSnapshot;
+import modchart.backend.standalone.LegacyAdapterBridge;
 import modchart.engine.PlayField;
 import openfl.display.BlendMode;
 
@@ -90,6 +92,7 @@ class CtxRenderer {
 	var queue:Array<DrawCommand> = [];
 	var count:Int = 0;
 	var _tmpPoint:FlxPoint = FlxPoint.get();
+	var _snapshot:FrameSnapshot = new FrameSnapshot();
 
 	public function alloc(n:Int) {
 		count = 0;
@@ -144,22 +147,59 @@ class CtxRenderer {
 		}
 	}
 
-	inline function emitHolds(holds:Array<FlxSprite>, applyTransform:Bool) {
-		if (holds != null) {
-			for (h in 0...holds.length) {
-				final hold = holds[h];
-				if (!getVisibility(hold))
-					continue;
-				final cmd = emitHoldCmd(hold);
-				if (cmd != null) {
-					stats.activeHolds++;
-					appendCmd(cmd, applyTransform);
-				}
+	inline function emitHoldsFast(snap:FrameSnapshot, player:Int, songPos:Float, applyTransform:Bool) {
+		final holds = snap.holds[player];
+		final hLen = holds.length;
+		if (hLen == 0)
+			return;
+		final hLanes = snap.holdLane[player];
+		final hTimes = snap.holdTime[player];
+		final hParents = snap.holdParentTime[player];
+		final hLens = snap.holdLen[player];
+		final hEnds = snap.holdIsEnd[player];
+		final hHits = snap.holdHit[player];
+		final hSubs = snap.holdSubdivs[player];
+		final holdRenderer = ctx.holdRenderer;
+		for (h in 0...hLen) {
+			final hold = holds[h];
+			if (!getVisibility(hold))
+				continue;
+			final lane = hLanes[h];
+			final cmd = holdRenderer.prepareFast(
+				hold,
+				player,
+				lane,
+				hHits[h],
+				songPos,
+				hTimes[h],
+				snap.getRecX(lane, player),
+				snap.getRecY(lane, player),
+				hParents[h],
+				hEnds[h],
+				hLens[h],
+				hSubs[h]
+			);
+			if (cmd != null) {
+				cmd.zIndex = Std.int(hold._z);
+				stats.activeHolds++;
+				appendCmd(cmd, applyTransform);
 			}
 		}
 	}
 
+	// Legacy entry point (delegates to flat FrameSnapshot fast path)
 	public function emit(items:Array<Array<Array<FlxSprite>>>, playfields:Array<PlayField>) {
+		LegacyAdapterBridge.fillFromItems(Adapter.instance, items, _snapshot);
+		emitFromSnapshot(_snapshot, playfields);
+	}
+
+	// New fast entry point (single fillFrame call, zero per-arrow virtual calls)
+	public function emitSnapshot(playfields:Array<PlayField>) {
+		Adapter.fastInstance.fillFrame(_snapshot);
+		emitFromSnapshot(_snapshot, playfields);
+	}
+
+	function emitFromSnapshot(snap:FrameSnapshot, playfields:Array<PlayField>) {
 		final tStart = haxe.Timer.stamp();
 		updateAdaptiveSubdivisions(tStart);
 
@@ -175,40 +215,54 @@ class CtxRenderer {
 
 		final renderPaths = Config.RENDER_ARROW_PATHS;
 		final holdsBehind = Config.HOLDS_BEHIND_STRUM;
-		final frameSongPos = Adapter.instance.getSongPosition();
-		final frameCurBeat = Adapter.instance.getCurrentBeat();
-		final frameCrochet = Adapter.instance.getCurrentCrochet();
-		final frameScrollSpeed = Adapter.instance.getCurrentScrollSpeed();
-		final frameKeyCount = Adapter.instance.getKeyCount();
-		final frameDownScroll = Adapter.instance.getDownscroll();
+		final frameSongPos = snap.songPosition;
+		final frameCurBeat = snap.curBeat;
+		final frameCrochet = snap.crochet;
+		final frameScrollSpeed = snap.scrollSpeed;
+		final frameKeyCount = snap.keyCount;
+		final frameDownScroll = snap.downscroll;
+		final pLen = snap.receptors.length;
 
 		for (f in 0...playfields.length) {
 			var playfield = playfields[f];
 			ctx = playfield.context;
+			final arrowRenderer = ctx.arrowRenderer;
+			final pathRenderer = ctx.pathRenderer;
 			final applyTransform = @:privateAccess playfield.hasFieldTransform();
 			playfield.modifiers.beginFrame(frameSongPos, frameCurBeat, frameCrochet, frameScrollSpeed, frameKeyCount, frameDownScroll);
 
 			// Reset per-frame renderer caches & pools so modifier changes are never stale
-			ctx.arrowRenderer.resetFrameCache();
+			arrowRenderer.resetFrameCache();
 			ctx.holdRenderer.resetFrameCache();
-			ctx.pathRenderer.resetFrameCache();
+			pathRenderer.resetFrameCache();
 
-			for (player in 0...items.length) {
-				var curItems:Array<Array<FlxSprite>> = items[player];
+			for (player in 0...pLen) {
+				final receptors = snap.receptors[player];
+				final rLanes = snap.receptorLane[player];
+				final rTimes = snap.receptorTime[player];
+				final rLen = receptors.length;
 
-				if (curItems == null || curItems.length == 0)
+				final arrows = snap.arrows[player];
+				final aLanes = snap.arrowLane[player];
+				final aTimes = snap.arrowTime[player];
+				final aLen = arrows.length;
+
+				final attachments = snap.attachments[player];
+				final sLanes = snap.attachLane[player];
+				final sTimes = snap.attachTime[player];
+				final sLen = attachments.length;
+
+				if (rLen == 0 && aLen == 0 && snap.holds[player].length == 0 && sLen == 0)
 					continue;
 
-				final receptors = curItems[0];
-				final arrows = curItems[1];
-				final holds = curItems[2];
-				final attachments = curItems[3];
-
 				// path stuff
-				if (renderPaths && receptors != null) {
-					for (r in 0...receptors.length) {
-						final cmd = emitPathCmd(receptors[r]);
+				if (renderPaths && rLen > 0) {
+					for (r in 0...rLen) {
+						final rec = receptors[r];
+						final lane = rLanes[r];
+						final cmd = pathRenderer.prepareFast(rec, lane, player, frameSongPos, snap.getRecX(lane, player), snap.getRecY(lane, player));
 						if (cmd != null) {
+							cmd.zIndex = Std.int(rec._z) + 1;
 							stats.activePaths++;
 							appendCmd(cmd, applyTransform);
 						}
@@ -217,51 +271,51 @@ class CtxRenderer {
 
 				// holds (behind strums)
 				if (holdsBehind)
-					emitHolds(holds, applyTransform);
+					emitHoldsFast(snap, player, frameSongPos, applyTransform);
 
 				// receptors
-				if (receptors != null) {
-					for (r in 0...receptors.length) {
-						final receptor = receptors[r];
-						if (!getVisibility(receptor))
-							continue;
-						final cmd = emitArrowCmd(receptor);
-						if (cmd != null) {
-							stats.activeArrows++;
-							appendCmd(cmd, applyTransform);
-						}
+				for (r in 0...rLen) {
+					final receptor = receptors[r];
+					if (!getVisibility(receptor))
+						continue;
+					final lane = rLanes[r];
+					final cmd = arrowRenderer.prepareFast(receptor, player, lane, false, rTimes[r], frameSongPos, snap.getRecX(lane, player), snap.getRecY(lane, player));
+					if (cmd != null) {
+						cmd.zIndex = Std.int(receptor._z);
+						stats.activeArrows++;
+						appendCmd(cmd, applyTransform);
 					}
 				}
 
 				// holds (infront of strums)
 				if (!holdsBehind)
-					emitHolds(holds, applyTransform);
+					emitHoldsFast(snap, player, frameSongPos, applyTransform);
 
 				// tap arrow
-				if (arrows != null) {
-					for (a in 0...arrows.length) {
-						final arrow = arrows[a];
-						if (!getVisibility(arrow))
-							continue;
-						final cmd = emitArrowCmd(arrow);
-						if (cmd != null) {
-							stats.activeArrows++;
-							appendCmd(cmd, applyTransform);
-						}
+				for (a in 0...aLen) {
+					final arrow = arrows[a];
+					if (!getVisibility(arrow))
+						continue;
+					final lane = aLanes[a];
+					final cmd = arrowRenderer.prepareFast(arrow, player, lane, true, aTimes[a], frameSongPos, snap.getRecX(lane, player), snap.getRecY(lane, player));
+					if (cmd != null) {
+						cmd.zIndex = Std.int(arrow._z);
+						stats.activeArrows++;
+						appendCmd(cmd, applyTransform);
 					}
 				}
 
 				// attachments (splashes)
-				if (attachments != null) {
-					for (s in 0...attachments.length) {
-						final attachment = attachments[s];
-						if (!getVisibility(attachment))
-							continue;
-						final cmd = emitArrowCmd(attachment);
-						if (cmd != null) {
-							stats.activeArrows++;
-							appendCmd(cmd, applyTransform);
-						}
+				for (s in 0...sLen) {
+					final attachment = attachments[s];
+					if (!getVisibility(attachment))
+						continue;
+					final lane = sLanes[s];
+					final cmd = arrowRenderer.prepareFast(attachment, player, lane, false, sTimes[s], frameSongPos, snap.getRecX(lane, player), snap.getRecY(lane, player));
+					if (cmd != null) {
+						cmd.zIndex = Std.int(attachment._z);
+						stats.activeArrows++;
+						appendCmd(cmd, applyTransform);
 					}
 				}
 			}

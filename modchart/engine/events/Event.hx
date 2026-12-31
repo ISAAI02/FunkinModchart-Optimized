@@ -61,6 +61,10 @@ class Event {
 		return parent.pf.getPercent(name, player);
 	}
 
+	public inline function getModPercentByID(id:Int, player:Int):Float {
+		return @:privateAccess parent.pf.modifiers.__getUnsafe(id, player);
+	}
+
 	inline public function getType():EventType {
 		return type;
 	}

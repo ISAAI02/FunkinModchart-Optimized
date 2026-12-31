@@ -32,6 +32,15 @@ class Modifier {
 	@:noCompletion public var _fmHasPos:Bool = true;
 	@:noCompletion public var _fmHasVis:Bool = true;
 	@:noCompletion public var _fmSkipShouldRun:Bool = false;
+	@:noCompletion public var _fmHasPrepare:Bool = false;
+
+	/**
+	 * Optional per-player, per-frame preparation hook (fast API).
+	 * Called once per active player inside `ModifierGroup.__rebuildActiveForPlayer`
+	 * so modifiers can precompute frame-invariant trig, matrices, and parameter caches.
+	 * Legacy custom modifiers can ignore this method (default is a no-op).
+	 */
+	public function prepareFrame(player:Int, songTime:Float, curBeat:Float):Void {}
 
 	public function shouldRun(params:ModifierParameters):Bool
 		return false;

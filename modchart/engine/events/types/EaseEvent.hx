@@ -15,7 +15,7 @@ class EaseEvent extends Event {
 	public var beatLength:Float;
 	public var ease:EaseFunction;
 
-	public function new(mod:String, beat:Float, len:Float, target:Float, ease:EaseFunction, player:Int, parent:EventManager) {
+	public function new(mod:String, beat:Float, len:Float, target:Float, ease:EaseFunction, player:Int, parent:EventManager, ?preModID:Int = -1) {
 		this.name = mod;
 		this.player = player;
 
@@ -27,9 +27,13 @@ class EaseEvent extends Event {
 		this.target = target;
 
 		super(beat, (_) -> {}, parent, true);
-		this.modID = @:privateAccess parent.pf.modifiers.__findID(mod);
+		this.modID = preModID >= 0 ? preModID : @:privateAccess parent.pf.modifiers.__findID(mod);
 
 		type = EASE;
+	}
+
+	public static inline function createByID(modID:Int, beat:Float, len:Float, target:Float, ease:EaseFunction, player:Int, parent:EventManager):EaseEvent {
+		return new EaseEvent(null, beat, len, target, ease, player, parent, modID);
 	}
 
 	var entryPerc:Null<Float> = null;

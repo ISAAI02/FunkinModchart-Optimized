@@ -9,6 +9,10 @@ import states.PlayState;
 class Pslice extends Psych {
 	public function onModchartingDispose() {}
 
+	override public function fillFrame(snapshot:modchart.backend.standalone.FrameSnapshot):Void {
+		modchart.backend.standalone.LegacyAdapterBridge.fillFromAdapter(this, snapshot);
+	}
+
 	override public function onModchartingInitialization() {
 		super.onModchartingInitialization();
 

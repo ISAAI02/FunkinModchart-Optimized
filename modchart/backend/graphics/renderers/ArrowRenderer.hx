@@ -78,11 +78,23 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 		final player = Adapter.instance.getPlayerFromArrow(arrow);
 		final lane = Adapter.instance.getLaneFromArrow(arrow);
-		final isTap = Adapter.instance.isTapNote(arrow);
+		return prepareFast(
+			arrow,
+			player,
+			lane,
+			Adapter.instance.isTapNote(arrow),
+			Adapter.instance.getTimeFromArrow(arrow),
+			Adapter.instance.getSongPosition(),
+			Adapter.instance.getDefaultReceptorX(lane, player),
+			Adapter.instance.getDefaultReceptorY(lane, player)
+		);
+	}
+
+	public function prepareFast(arrow:FlxSprite, player:Int, lane:Int, isTap:Bool, arrowTime:Float, songPos:Float, recX:Float, recY:Float):Null<DrawCommand> {
+		if (arrow.alpha <= 0 || arrow.frame == null || arrow.frame.frame == null)
+			return null;
 
 		// setup the position
-		var arrowTime = Adapter.instance.getTimeFromArrow(arrow);
-		var songPos = Adapter.instance.getSongPosition();
 		var arrowDiff = arrowTime - songPos;
 
 		final canUseLast = player == __lastPlayer;
@@ -105,8 +117,8 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 		arrowDataScratch.player = player;
 		arrowDataScratch.isTapArrow = isTap;
 
-		final baseRecX = Adapter.instance.getDefaultReceptorX(lane, player) + Manager.ARROW_SIZEDIV2;
-		final baseRecY = Adapter.instance.getDefaultReceptorY(lane, player) + Manager.ARROW_SIZEDIV2;
+		final baseRecX = recX + Manager.ARROW_SIZEDIV2;
+		final baseRecY = recY + Manager.ARROW_SIZEDIV2;
 
 		helperVector.setTo(baseRecX, baseRecY, 0);
 
