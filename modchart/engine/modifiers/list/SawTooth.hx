@@ -3,6 +3,10 @@ package modchart.engine.modifiers.list;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class SawTooth extends Modifier {
 	var sawID:Int;
 	var sawPeriodID:Int;
@@ -11,6 +15,8 @@ class SawTooth extends Modifier {
 		super(pf);
 		sawID = findID('sawtooth');
 		sawPeriodID = findID('sawtoothPeriod');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

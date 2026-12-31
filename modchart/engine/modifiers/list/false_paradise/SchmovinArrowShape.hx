@@ -3,6 +3,10 @@ package modchart.engine.modifiers.list.false_paradise;
 import flixel.math.FlxMath;
 import haxe.ds.Vector;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 private class TimeVector extends Vector3D {
 	public var startDist = 0.0;
 	public var endDist = 0.0;
@@ -10,6 +14,10 @@ private class TimeVector extends Vector3D {
 	public var next:TimeVector;
 }
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class SchmovinArrowShape extends Modifier {
 	var shapeID:Int;
 	var shapeOffsetID:Int;
@@ -23,6 +31,8 @@ class SchmovinArrowShape extends Modifier {
 		super(pf);
 		shapeID = findID('schmovinArrowShape');
 		shapeOffsetID = findID('schmovinArrowShapeOffset');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	function CalculatePathDistances(path:Vector<TimeVector>):Float {
@@ -48,17 +58,29 @@ class SchmovinArrowShape extends Modifier {
 	}
 
 	function writePointAlongPath(distance:Float, out:Vector3):Vector3 {
-		for (i in 0..._path.length) {
-			final vec = _path[i];
-			if (FlxMath.inBounds(distance, vec.startDist, vec.endDist) && vec.next != null) {
-				final ratio = vec.segLen > 0 ? ((distance - vec.startDist) / vec.segLen) : 0;
-				final nxt = vec.next;
-				out.setTo(
-					vec.x + (nxt.x - vec.x) * ratio,
-					vec.y + (nxt.y - vec.y) * ratio,
-					vec.z + (nxt.z - vec.z) * ratio
-				);
-				return out;
+		final lastSeg = _path.length - 2;
+		if (lastSeg >= 0) {
+			var lo = 0;
+			var hi = lastSeg;
+			while (lo <= hi) {
+				final mid = (lo + hi) >> 1;
+				final vec = _path[mid];
+				if (distance < vec.startDist) {
+					hi = mid - 1;
+				} else if (distance > vec.endDist) {
+					lo = mid + 1;
+				} else if (vec.next != null) {
+					final ratio = vec.segLen > 0 ? ((distance - vec.startDist) / vec.segLen) : 0;
+					final nxt = vec.next;
+					out.setTo(
+						vec.x + (nxt.x - vec.x) * ratio,
+						vec.y + (nxt.y - vec.y) * ratio,
+						vec.z + (nxt.z - vec.z) * ratio
+					);
+					return out;
+				} else {
+					break;
+				}
 			}
 		}
 		final first = _path[0];

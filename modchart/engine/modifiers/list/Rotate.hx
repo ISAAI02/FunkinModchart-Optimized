@@ -5,6 +5,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Rotate extends Modifier {
 	var _rotXID:Int;
 	var _rotYID:Int;
@@ -18,6 +22,8 @@ class Rotate extends Modifier {
 		_rotXID = findID(rn + 'X');
 		_rotYID = findID(rn + 'Y');
 		_rotZID = findID(rn + 'Z');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
@@ -42,8 +48,10 @@ class Rotate extends Modifier {
 	}
 
 	public function writeOrigin(curPos:Vector3, params:ModifierParameters, out:Vector3):Vector3 {
-		final fixedLane = Math.round(getKeyCount(params.player) * .5);
-		out.setTo(getReceptorX(fixedLane, params.player), FlxG.height * 0.5, 0);
+		final kCount = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameKeyCount : getKeyCount(params.player);
+		final fixedLane = Math.round(kCount * .5);
+		final halfH = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameHalfH : (FlxG.height * 0.5);
+		out.setTo(getReceptorX(fixedLane, params.player), halfH, 0);
 		return out;
 	}
 

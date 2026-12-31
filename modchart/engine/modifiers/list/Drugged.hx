@@ -6,12 +6,17 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Drugged extends Modifier {
 	var drugID:Int;
 
 	public function new(pf) {
 		super(pf);
 		drugID = findID('drugged');
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
@@ -20,7 +25,7 @@ class Drugged extends Modifier {
 			return curPos;
 
 		final x = (params.distance * 0.009) + (params.lane * 0.125);
-		final t = 0.01 * (-Adapter.instance.getSongPosition() * 0.0025 * 130.0);
+		final t = 0.01 * (-params.songTime * 0.0025 * 130.0);
 		var y = sin(x);
 		y += sin(x * 2.1 + t) * 4.5;
 		y += sin(x * 1.72 + t * 1.121) * 4.0;
@@ -39,7 +44,7 @@ class Drugged extends Modifier {
 			return visuals;
 
 		final x = (params.distance * 0.025) + (params.lane * 0.3);
-		final t = 0.01 * (-Adapter.instance.getSongPosition() * 0.005 * 130.0);
+		final t = 0.01 * (-params.songTime * 0.005 * 130.0);
 		var y = sin(x);
 		y += sin(x * 2.1 + t) * 4.5;
 		y += sin(x * 1.72 + t * 1.121) * 4.0;

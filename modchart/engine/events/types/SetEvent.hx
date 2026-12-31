@@ -1,5 +1,9 @@
 package modchart.engine.events.types;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class SetEvent extends Event {
 	public function new(mod:String, beat:Float, target:Float, player:Int, parent:EventManager) {
 		this.name = mod;

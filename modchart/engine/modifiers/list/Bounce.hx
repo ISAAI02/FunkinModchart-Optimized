@@ -3,6 +3,10 @@ package modchart.engine.modifiers.list;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Bounce extends Modifier {
 	var bID:Int;
 	var bXID:Int;
@@ -19,6 +23,8 @@ class Bounce extends Modifier {
 		bZID = findID('bounceZ');
 		bSpeedID = findID('bounceSpeed');
 		bOffsetID = findID('bounceOffset');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

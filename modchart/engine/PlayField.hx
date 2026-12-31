@@ -226,9 +226,13 @@ final class PlayField extends FlxSprite {
 		return obj._fmVisible;
 	}
 
+	@:noCompletion public inline function hasFieldTransform():Bool {
+		return flipX || flipY || scale.x != 1 || scale.y != 1 || angle != 0 || skew.x != 0 || skew.y != 0 || offset.x != 0 || offset.y != 0;
+	}
+
 	private function transformCmd(cmd:DrawCommand) {
 		// Fast-exit when PlayField has no transform (99% of songs)
-		if (!flipX && !flipY && scale.x == 1 && scale.y == 1 && angle == 0 && skew.x == 0 && skew.y == 0 && offset.x == 0 && offset.y == 0) {
+		if (!hasFieldTransform()) {
 			return cmd;
 		}
 

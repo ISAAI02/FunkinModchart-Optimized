@@ -3,12 +3,18 @@ package modchart.engine.modifiers.list.false_paradise;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Vibrate extends Modifier {
 	var vibID:Int;
 
 	public function new(pf) {
 		super(pf);
 		vibID = findID('vibrate');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

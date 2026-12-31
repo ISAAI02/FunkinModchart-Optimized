@@ -5,6 +5,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 private final class ScaleAxisIDs {
 	public var scaleID:Int;
 	public var tinyID:Int;
@@ -23,6 +27,10 @@ private final class ScaleAxisIDs {
 	}
 }
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Scale extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -40,6 +48,27 @@ class Scale extends Modifier {
 		axisBase = new ScaleAxisIDs(this, '', MAX_CACHED_LANES);
 		axisX = new ScaleAxisIDs(this, 'x', MAX_CACHED_LANES);
 		axisY = new ScaleAxisIDs(this, 'y', MAX_CACHED_LANES);
+		_fmHasPos = false;
+		_fmSkipShouldRun = true;
+	}
+
+	inline function hasAxis(ids:ScaleAxisIDs, player:Int):Bool {
+		var active = getUnsafe(ids.scaleID, player) != 1 || getUnsafe(ids.tinyID, player) != 0;
+		if (!active) {
+			final sL = ids.scaleLaneIDs;
+			final tL = ids.tinyLaneIDs;
+			for (l in 0...MAX_CACHED_LANES) {
+				if (getUnsafe(sL[l], player) != 0 || getUnsafe(tL[l], player) != 0) {
+					active = true;
+					break;
+				}
+			}
+		}
+		return active;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		return hasAxis(axisBase, player) || hasAxis(axisX, player) || hasAxis(axisY, player);
 	}
 
 	inline function computeScale(ids:ScaleAxisIDs, player:Int, lane:Int):Float {

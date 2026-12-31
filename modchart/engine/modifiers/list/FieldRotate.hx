@@ -5,6 +5,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class FieldRotate extends Rotate {
 	override public function writeOrigin(curPos:Vector3, params:ModifierParameters, out:Vector3):Vector3 {
 		var x:Float = (WIDTH * 0.5) - ARROW_SIZE - 54 + ARROW_SIZE * 1.5;

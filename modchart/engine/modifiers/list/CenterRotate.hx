@@ -5,6 +5,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class CenterRotate extends Rotate {
 	override public function writeOrigin(curPos:Vector3, params:ModifierParameters, out:Vector3):Vector3 {
 		out.setTo(FlxG.width * 0.5, HEIGHT * 0.5, 0);

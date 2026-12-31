@@ -6,6 +6,10 @@ import flixel.util.FlxSignal;
 import flixel.util.FlxSort;
 
 @:allow(modchart.backend.graphics.CtxRenderer)
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class BaseRenderer<T:FlxBasic> extends FlxBasic {
 	private var parent:Null<PlayField>;
 

@@ -4,6 +4,10 @@ import flixel.math.FlxAngle;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Wiggle extends Modifier {
 	var wiggleID:Int;
 	var rotateZID:Int;
@@ -12,6 +16,8 @@ class Wiggle extends Modifier {
 		super(pf);
 		wiggleID = findID('wiggle');
 		rotateZID = findID('rotateZ');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

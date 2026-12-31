@@ -4,6 +4,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Spiral extends Modifier {
 	var spiralID:Int;
 	var spiralDistID:Int;
@@ -12,6 +16,8 @@ class Spiral extends Modifier {
 		super(pf);
 		spiralID = findID('spiral');
 		spiralDistID = findID('spiralDist');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
@@ -24,7 +30,7 @@ class Spiral extends Modifier {
 		final centerX = WIDTH * .5;
 		final centerY = HEIGHT * .5;
 		final radiusOffset = -params.distance * .25;
-		final crochet = Adapter.instance.getCurrentCrochet();
+		final crochet = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameCrochet : Adapter.instance.getCurrentCrochet();
 		final radius = radiusOffset + getUnsafe(spiralDistID, player) * params.lane;
 		final baseAngle = -params.distance / crochet * PI;
 		final beatAngle = params.curBeat * (PI * .25);

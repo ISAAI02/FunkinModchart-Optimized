@@ -27,6 +27,10 @@ typedef RendererStats = {
 	var holdSubdivisions:Int;
 }
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class CtxRenderer {
 	var ctx:Context;
 
@@ -45,16 +49,15 @@ class CtxRenderer {
 	var __fpsSum:Float = 0;
 	var __fpsFrames:Int = 0;
 	var __lastStamp:Float = 0;
-	static inline final FPS_WINDOW:Int = 24;
+	static inline final FPS_WINDOW:Int = 12;
 
 	public function new() {}
 
-	inline function updateAdaptiveSubdivisions():Void {
+	inline function updateAdaptiveSubdivisions(now:Float):Void {
 		if (!Config.ADAPTIVE_HOLD_SUBDIVISIONS) {
 			adaptiveMaxSubdivisions = Config.MAX_HOLD_SUBDIVISIONS;
 			return;
 		}
-		final now = haxe.Timer.stamp();
 		final delta = now - __lastStamp;
 		__lastStamp = now;
 		if (delta <= 0 || delta > 1)
@@ -66,12 +69,18 @@ class CtxRenderer {
 			final avgFps = __fpsSum / __fpsFrames;
 			final targetFps:Float = flixel.FlxG.drawFramerate > 0 ? flixel.FlxG.drawFramerate : 60;
 			final lowThreshold = Math.max(45.0, targetFps * 0.72);
+			final severeThreshold = Math.max(30.0, targetFps * 0.55);
 			final highThreshold = Math.max(56.0, targetFps * 0.90);
 
-			if (avgFps < lowThreshold && adaptiveMaxSubdivisions > Config.MIN_HOLD_SUBDIVISIONS)
+			if (avgFps < severeThreshold && adaptiveMaxSubdivisions > Config.MIN_HOLD_SUBDIVISIONS) {
+				adaptiveMaxSubdivisions -= 2;
+				if (adaptiveMaxSubdivisions < Config.MIN_HOLD_SUBDIVISIONS)
+					adaptiveMaxSubdivisions = Config.MIN_HOLD_SUBDIVISIONS;
+			} else if (avgFps < lowThreshold && adaptiveMaxSubdivisions > Config.MIN_HOLD_SUBDIVISIONS) {
 				adaptiveMaxSubdivisions--;
-			else if (avgFps >= highThreshold && adaptiveMaxSubdivisions < Config.MAX_HOLD_SUBDIVISIONS)
+			} else if (avgFps >= highThreshold && adaptiveMaxSubdivisions < Config.MAX_HOLD_SUBDIVISIONS) {
 				adaptiveMaxSubdivisions++;
+			}
 
 			__fpsSum = 0;
 			__fpsFrames = 0;
@@ -95,43 +104,47 @@ class CtxRenderer {
 	public function emitArrowCmd(item:FlxSprite) {
 		final dc = ctx.arrowRenderer.prepare(item);
 		if (dc != null)
-			dc.zIndex = Std.int(item._z * 1000);
+			dc.zIndex = Std.int(item._z);
 		return dc;
 	}
 
 	public function emitHoldCmd(item:FlxSprite) {
 		final dc = ctx.holdRenderer.prepare(item);
 		if (dc != null)
-			dc.zIndex = Std.int(item._z * 1000);
+			dc.zIndex = Std.int(item._z);
 		return dc;
 	}
 
 	public function emitPathCmd(item:FlxSprite) {
 		final dc = ctx.pathRenderer.prepare(item);
 		if (dc != null)
-			dc.zIndex = Std.int(item._z * 1000) + 1;
+			dc.zIndex = Std.int(item._z) + 1;
 		return dc;
 	}
 
 	var emptyVec:openfl.Vector<Int> = new openfl.Vector<Int>(8, true, [for (i in 0...8) 0]);
 
-	// Zero-allocation in-place insertion sort for [0, count) (fast on nearly Z-ordered frames)
+	// Zero-allocation in-place Shell sort descending by zIndex (avoids O(n^2) spikes)
 	inline function sortQueue() {
-		var i = 1;
-		while (i < count) {
-			final key = queue[i];
-			final keyZ = key.zIndex;
-			var j = i - 1;
-			while (j >= 0 && queue[j].zIndex < keyZ) {
-				queue[j + 1] = queue[j];
-				j--;
+		var gap = count >> 1;
+		while (gap > 0) {
+			var i = gap;
+			while (i < count) {
+				final key = queue[i];
+				final keyZ = key.zIndex;
+				var j = i;
+				while (j >= gap && queue[j - gap].zIndex < keyZ) {
+					queue[j] = queue[j - gap];
+					j -= gap;
+				}
+				queue[j] = key;
+				i++;
 			}
-			queue[j + 1] = key;
-			i++;
+			gap >>= 1;
 		}
 	}
 
-	inline function emitHolds(holds:Array<FlxSprite>) {
+	inline function emitHolds(holds:Array<FlxSprite>, applyTransform:Bool) {
 		if (holds != null) {
 			for (h in 0...holds.length) {
 				final hold = holds[h];
@@ -140,7 +153,7 @@ class CtxRenderer {
 				final cmd = emitHoldCmd(hold);
 				if (cmd != null) {
 					stats.activeHolds++;
-					append(cmd);
+					appendCmd(cmd, applyTransform);
 				}
 			}
 		}
@@ -148,7 +161,7 @@ class CtxRenderer {
 
 	public function emit(items:Array<Array<Array<FlxSprite>>>, playfields:Array<PlayField>) {
 		final tStart = haxe.Timer.stamp();
-		updateAdaptiveSubdivisions();
+		updateAdaptiveSubdivisions(tStart);
 
 		count = 0;
 		hasDepthOrder = false;
@@ -164,11 +177,16 @@ class CtxRenderer {
 		final holdsBehind = Config.HOLDS_BEHIND_STRUM;
 		final frameSongPos = Adapter.instance.getSongPosition();
 		final frameCurBeat = Adapter.instance.getCurrentBeat();
+		final frameCrochet = Adapter.instance.getCurrentCrochet();
+		final frameScrollSpeed = Adapter.instance.getCurrentScrollSpeed();
+		final frameKeyCount = Adapter.instance.getKeyCount();
+		final frameDownScroll = Adapter.instance.getDownscroll();
 
 		for (f in 0...playfields.length) {
 			var playfield = playfields[f];
 			ctx = playfield.context;
-			playfield.modifiers.beginFrame(frameSongPos, frameCurBeat);
+			final applyTransform = @:privateAccess playfield.hasFieldTransform();
+			playfield.modifiers.beginFrame(frameSongPos, frameCurBeat, frameCrochet, frameScrollSpeed, frameKeyCount, frameDownScroll);
 
 			// Reset per-frame renderer caches & pools so modifier changes are never stale
 			ctx.arrowRenderer.resetFrameCache();
@@ -192,14 +210,14 @@ class CtxRenderer {
 						final cmd = emitPathCmd(receptors[r]);
 						if (cmd != null) {
 							stats.activePaths++;
-							append(cmd);
+							appendCmd(cmd, applyTransform);
 						}
 					}
 				}
 
 				// holds (behind strums)
 				if (holdsBehind)
-					emitHolds(holds);
+					emitHolds(holds, applyTransform);
 
 				// receptors
 				if (receptors != null) {
@@ -210,14 +228,14 @@ class CtxRenderer {
 						final cmd = emitArrowCmd(receptor);
 						if (cmd != null) {
 							stats.activeArrows++;
-							append(cmd);
+							appendCmd(cmd, applyTransform);
 						}
 					}
 				}
 
 				// holds (infront of strums)
 				if (!holdsBehind)
-					emitHolds(holds);
+					emitHolds(holds, applyTransform);
 
 				// tap arrow
 				if (arrows != null) {
@@ -228,7 +246,7 @@ class CtxRenderer {
 						final cmd = emitArrowCmd(arrow);
 						if (cmd != null) {
 							stats.activeArrows++;
-							append(cmd);
+							appendCmd(cmd, applyTransform);
 						}
 					}
 				}
@@ -242,7 +260,7 @@ class CtxRenderer {
 						final cmd = emitArrowCmd(attachment);
 						if (cmd != null) {
 							stats.activeArrows++;
-							append(cmd);
+							appendCmd(cmd, applyTransform);
 						}
 					}
 				}
@@ -319,17 +337,23 @@ class CtxRenderer {
 	var hasDepthOrder:Bool = false;
 	var lastZIndex:Int = 0;
 
-	public function append(dc:DrawCommand) {
+	inline function appendCmd(dc:DrawCommand, applyTransform:Bool) {
 		if (count == 0)
 			lastZIndex = dc.zIndex;
 		else if (!hasDepthOrder && dc.zIndex != lastZIndex)
 			hasDepthOrder = true;
 		@:privateAccess
+		final finalCmd = applyTransform ? ctx.parent.transformCmd(dc) : dc;
 		if (count >= queue.length)
-			queue.push(ctx.parent.transformCmd(dc));
+			queue.push(finalCmd);
 		else
-			queue[count] = ctx.parent.transformCmd(dc);
+			queue[count] = finalCmd;
 		count++;
+	}
+
+	public function append(dc:DrawCommand) {
+		@:privateAccess
+		appendCmd(dc, ctx.parent.hasFieldTransform());
 	}
 
 	inline private function getVisibility(obj:flixel.FlxObject) {

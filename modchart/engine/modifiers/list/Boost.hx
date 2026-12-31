@@ -7,6 +7,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Boost extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -33,6 +37,18 @@ class Boost extends Modifier {
 			brakeLaneIDs[l] = findID('brake$l');
 			waveLaneIDs[l] = findID('wave$l');
 		}
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		if (getUnsafe(boostID, player) != 0 || getUnsafe(brakeID, player) != 0 || getUnsafe(waveID, player) != 0)
+			return true;
+		for (l in 0...MAX_CACHED_LANES) {
+			if (getUnsafe(boostLaneIDs[l], player) != 0 || getUnsafe(brakeLaneIDs[l], player) != 0 || getUnsafe(waveLaneIDs[l], player) != 0)
+				return true;
+		}
+		return false;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

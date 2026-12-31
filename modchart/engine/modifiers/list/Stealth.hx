@@ -8,6 +8,10 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Stealth extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -60,6 +64,19 @@ class Stealth extends Modifier {
 			darkLaneIDs[l] = findID('dark$l');
 			alphaLaneIDs[l] = findID('alpha$l');
 		}
+		_fmHasPos = false;
+		_fmSkipShouldRun = true;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		if (getUnsafe(alphaID, player) != 1 || getUnsafe(stealthID, player) != 0 || getUnsafe(darkID, player) != 0
+			|| getUnsafe(suddenID, player) != 0 || getUnsafe(hiddenID, player) != 0)
+			return true;
+		for (l in 0...MAX_CACHED_LANES) {
+			if (getUnsafe(stealthLaneIDs[l], player) != 0 || getUnsafe(darkLaneIDs[l], player) != 0 || getUnsafe(alphaLaneIDs[l], player) != 0)
+				return true;
+		}
+		return false;
 	}
 
 	private inline function computeSudden(data:VisualParameters, params:ModifierParameters) {

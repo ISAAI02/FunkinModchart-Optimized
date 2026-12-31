@@ -1,5 +1,9 @@
 package modchart.engine.events.types;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class RepeaterEvent extends Event {
 	var end:Float;
 

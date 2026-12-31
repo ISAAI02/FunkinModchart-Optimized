@@ -6,6 +6,10 @@ import haxe.ds.Vector;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 private final class BeatAxisIDs {
 	public var valID:Int;
 	public var speedID:Int;
@@ -24,6 +28,10 @@ private final class BeatAxisIDs {
 	}
 }
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Beat extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -42,6 +50,26 @@ class Beat extends Modifier {
 		axisX = new BeatAxisIDs(this, 'x', MAX_CACHED_LANES);
 		axisY = new BeatAxisIDs(this, 'y', MAX_CACHED_LANES);
 		axisZ = new BeatAxisIDs(this, 'z', MAX_CACHED_LANES);
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
+	}
+
+	inline function hasAxis(ids:BeatAxisIDs, player:Int):Bool {
+		var active = getUnsafe(ids.valID, player) != 0;
+		if (!active) {
+			final lanes = ids.laneValIDs;
+			for (l in 0...MAX_CACHED_LANES) {
+				if (getUnsafe(lanes[l], player) != 0) {
+					active = true;
+					break;
+				}
+			}
+		}
+		return active;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		return hasAxis(axisBase, player) || hasAxis(axisX, player) || hasAxis(axisY, player) || hasAxis(axisZ, player);
 	}
 
 	static final fAccelTime:Float = 0.2;
@@ -82,7 +110,7 @@ class Beat extends Modifier {
 	@:noCompletion private inline function computeBeat(ids:BeatAxisIDs, params:ModifierParameters, player:Int, lane:Int):Float {
 		final laneVal = (lane >= 0 && lane < MAX_CACHED_LANES) ? getUnsafe(ids.laneValIDs[lane], player) : 0;
 		final amount = getUnsafe(ids.valID, player) + laneVal;
-		if (amount == 0)
+		if (laneVal == 0 && amount == 0)
 			return 0;
 
 		final speed = getUnsafe(ids.speedID, player);

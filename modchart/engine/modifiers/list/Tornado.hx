@@ -5,12 +5,18 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Tornado extends Modifier {
 	var tornadoID:Int;
 
 	public function new(pf) {
 		super(pf);
 		tornadoID = findID('tornado');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	// math from open itg

@@ -7,12 +7,17 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class ReceptorScroll extends Modifier {
 	var recScrollID:Int;
 
 	public function new(pf) {
 		super(pf);
 		recScrollID = findID('receptorScroll');
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
@@ -21,9 +26,9 @@ class ReceptorScroll extends Modifier {
 		if (perc == 0)
 			return curPos;
 
-		final moveSpeed = Adapter.instance.getCurrentCrochet() * 4;
+		final moveSpeed = (@:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameCrochet : Adapter.instance.getCurrentCrochet()) * 4;
 		final diff = -params.distance;
-		final songTime = Adapter.instance.getSongPosition();
+		final songTime = params.songTime;
 		final vDiff = -(diff - songTime) / moveSpeed;
 		final reversed = Math.floor(vDiff) % 2 == 0;
 
@@ -43,8 +48,8 @@ class ReceptorScroll extends Modifier {
 		if (perc == 0)
 			return data;
 
-		final moveSpeed = Adapter.instance.getCurrentCrochet() * 4;
-		final songTime = Adapter.instance.getSongPosition();
+		final moveSpeed = (@:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameCrochet : Adapter.instance.getCurrentCrochet()) * 4;
+		final songTime = params.songTime;
 		final currentCycle = Math.floor(songTime / moveSpeed) % 2;
 		final noteTime = songTime + params.distance;
 		final noteCycle = Math.floor(noteTime / moveSpeed) % 2;

@@ -13,6 +13,7 @@ import modchart.events.types.*;
 @:allow(modchart.engine.events.Event)
 class EventManager {
 	private var table:StringMap<Array<Vector<Event>>> = new StringMap();
+	private var tableCounts:StringMap<Array<Int>> = new StringMap();
 	private var eventList:Vector<Event> = new Vector<Event>(256);
 	private var eventCount:Int = 0;
 	private var firstActiveIndex:Int = 0;
@@ -30,22 +31,28 @@ class EventManager {
 			var player = event.player;
 
 			var entry = table.get(lwr);
+			var counts = tableCounts.get(lwr);
 			if (entry == null) {
 				entry = [];
+				counts = [];
 				table.set(lwr, entry);
+				tableCounts.set(lwr, counts);
 			}
 			if (entry[player] == null) {
 				entry[player] = new Vector<Event>(256);
+				counts[player] = 0;
 				event.prev = null;
 			} else {
-				var len = getVectorLength(entry[player]);
+				final len = counts[player];
 				if (len > 0)
 					event.prev = entry[player][len - 1];
 			}
-			insertSorted(entry[player], event);
+			insertSortedAt(entry[player], counts[player], event, false);
+			if (counts[player] < entry[player].length)
+				counts[player]++;
 		}
 
-		insertSorted(eventList, event, true);
+		insertSortedAt(eventList, eventCount, event, true);
 		if (event.beat <= lastBeat)
 			firstActiveIndex = 0;
 		eventCount++;
@@ -60,9 +67,12 @@ class EventManager {
 		while (i < eventCount) {
 			var ev = eventList[i];
 			if (ev.beat >= curBeat) {
-				ev.active = false;
-				for (j in i...eventCount)
-					eventList[j].active = false;
+				for (j in i...eventCount) {
+					final future = eventList[j];
+					if (!future.active)
+						break;
+					future.active = false;
+				}
 				break;
 			}
 			ev.active = true;
@@ -77,8 +87,7 @@ class EventManager {
 		return event.prev;
 	}
 
-	private function insertSorted(vec:Vector<Event>, event:Event, resize:Bool = false) {
-		var len = getVectorLength(vec);
+	private function insertSortedAt(vec:Vector<Event>, len:Int, event:Event, resize:Bool = false) {
 		if (len >= vec.length) {
 			if (!resize)
 				return;
@@ -101,16 +110,5 @@ class EventManager {
 
 	private inline function cmpBeat(a:Event, b:Event):Int {
 		return a.beat < b.beat ? -1 : (a.beat > b.beat ? 1 : 0);
-	}
-
-	private inline function getVectorLength(vec:Vector<Event>):Int {
-		var len = vec.length;
-		for (i in 0...len) {
-			if (vec[i] == null) {
-				len = i;
-				break;
-			}
-		}
-		return len;
 	}
 }

@@ -2,6 +2,10 @@ package modchart.engine.modifiers.list;
 
 import flixel.FlxG;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Zoom extends Modifier {
 	var zoomID:Int;
 	var miniID:Int;
@@ -18,22 +22,24 @@ class Zoom extends Modifier {
 		miniID = findID('mini');
 		localZoomID = findID('localZoom');
 		localMiniID = findID('localMini');
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
 		updatePercent(params);
 
 		if (__curPercent != 1) {
-			final ox = FlxG.width * .5;
-			final oy = FlxG.height * .5;
+			final ox = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameHalfW : (FlxG.width * .5);
+			final oy = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameHalfH : (FlxG.height * .5);
 			final amt = __curPercent;
 			curPos.x = (curPos.x - ox) * amt + ox;
 			curPos.y = (curPos.y - oy) * amt + oy;
 			curPos.z = curPos.z * amt;
 		}
 		if (__localPercent != 1) {
-			final ox = getReceptorX(Math.round(getKeyCount(params.player) * .5), params.player);
-			final oy = FlxG.height * .5;
+			final kCount = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameKeyCount : getKeyCount(params.player);
+			final ox = getReceptorX(Math.round(kCount * .5), params.player);
+			final oy = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameHalfH : (FlxG.height * .5);
 			final amt = __localPercent;
 			curPos.x = (curPos.x - ox) * amt + ox;
 			curPos.y = (curPos.y - oy) * amt + oy;

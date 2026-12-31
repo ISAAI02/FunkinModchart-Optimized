@@ -3,6 +3,10 @@ package modchart.engine.events;
 import modchart.Manager;
 import modchart.engine.events.EventType;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Event {
 	public var name:String;
 	public var modID:Int = -1;

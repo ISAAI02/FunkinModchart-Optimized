@@ -5,6 +5,10 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 private final class ConfusionAxisIDs {
 	public var confID:Int;
 	public var offID:Int;
@@ -27,6 +31,10 @@ private final class ConfusionAxisIDs {
 	}
 }
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Confusion extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -42,6 +50,27 @@ class Confusion extends Modifier {
 		axisX = new ConfusionAxisIDs(this, 'x', 'roll', MAX_CACHED_LANES);
 		axisY = new ConfusionAxisIDs(this, 'y', 'twirl', MAX_CACHED_LANES);
 		axisZ = new ConfusionAxisIDs(this, 'z', 'dizzy', MAX_CACHED_LANES);
+		_fmHasPos = false;
+		_fmSkipShouldRun = true;
+	}
+
+	inline function hasAxis(ids:ConfusionAxisIDs, player:Int):Bool {
+		var active = getUnsafe(ids.confID, player) != 0 || getUnsafe(ids.offID, player) != 0 || getUnsafe(ids.spinID, player) != 0;
+		if (!active) {
+			final confL = ids.confLaneIDs;
+			final offL = ids.offLaneIDs;
+			for (l in 0...MAX_CACHED_LANES) {
+				if (getUnsafe(confL[l], player) != 0 || getUnsafe(offL[l], player) != 0) {
+					active = true;
+					break;
+				}
+			}
+		}
+		return active;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		return hasAxis(axisBase, player) || hasAxis(axisX, player) || hasAxis(axisY, player) || hasAxis(axisZ, player);
 	}
 
 	inline function computeAngle(ids:ConfusionAxisIDs, params:ModifierParameters, player:Int, lane:Int):Float {

@@ -1,5 +1,9 @@
 package modchart.engine.modifiers.list;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Drunk extends Modifier {
 	var dID:Int;
 
@@ -23,6 +27,8 @@ class Drunk extends Modifier {
 		dS = findID('drunkSpeed');
 		dP = findID('drunkPeriod');
 		dO = findID('drunkOffset');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

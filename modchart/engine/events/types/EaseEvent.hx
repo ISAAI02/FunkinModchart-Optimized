@@ -4,6 +4,10 @@ import flixel.math.FlxMath;
 import flixel.tweens.FlxEase.EaseFunction;
 import flixel.tweens.FlxEase;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class EaseEvent extends Event {
 	public var startBeat:Float;
 	public var endBeat:Float;

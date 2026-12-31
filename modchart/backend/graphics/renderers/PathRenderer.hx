@@ -28,7 +28,12 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 	var uvt:openfl.Vector<Float>;
 	var indices:openfl.Vector<Int>;
 	var _pool:Array<DrawCommand> = [];
+	var _gradColors:Array<NativeVector<ColorTransform>> = [];
+	var _flatColors:Array<ColorTransform> = [];
 	var _poolIndex:Int = 0;
+	var _lastSlot:Int = 0;
+	var _pathAlphaID:Int;
+	var _pathThickID:Int;
 
 	public function updateTris(divisions:Int) {
 		if (divisions != __lastDivisions) {
@@ -56,16 +61,21 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 	}
 
 	inline function acquireCmd(segs:Int):DrawCommand {
+		final slot = _poolIndex++;
+		_lastSlot = slot;
 		var dc:DrawCommand;
-		if (_poolIndex < _pool.length) {
-			dc = _pool[_poolIndex++];
+		if (slot < _pool.length) {
+			dc = _pool[slot];
+			var cols = _gradColors[slot];
 			if (dc.vertices.length != segs * 8) {
 				dc.vertices = new openfl.Vector<Float>(segs * 8, true);
-				final cols = new NativeVector<ColorTransform>(segs);
+				cols = new NativeVector<ColorTransform>(segs);
 				for (i in 0...segs)
 					cols[i] = new ColorTransform();
-				dc.colors = cols;
+				_gradColors[slot] = cols;
 			}
+			dc.colors = cols;
+			dc.color = null;
 			return dc;
 		}
 		final cols = new NativeVector<ColorTransform>(segs);
@@ -87,7 +97,8 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 			hasColorOffsets: false
 		};
 		_pool.push(dc);
-		_poolIndex++;
+		_gradColors.push(cols);
+		_flatColors.push(new ColorTransform());
 		return dc;
 	}
 
@@ -97,6 +108,10 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 		__lineGraphic = FlxG.bitmap.create(1, 1, 0xFFFFFFFF, true);
 		__lineGraphic.destroyOnNoUse = false;
 		__lineGraphic.persist = true;
+		@:privateAccess {
+			_pathAlphaID = parent.modifiers.__findID('arrowPathAlpha');
+			_pathThickID = parent.modifiers.__findID('arrowPathThickness');
+		}
 	}
 
 	var __lastPlayer:Int = -1;
@@ -115,8 +130,8 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 
 		final canUseLast = fn == __lastPlayer;
 
-		final pathAlpha = canUseLast ? __lastAlpha : parent.getPercent('arrowPathAlpha', fn);
-		final pathThickness = canUseLast ? __lastThickness : parent.getPercent('arrowPathThickness', fn);
+		final pathAlpha = canUseLast ? __lastAlpha : @:privateAccess parent.modifiers.__getUnsafe(_pathAlphaID, fn);
+		final pathThickness = canUseLast ? __lastThickness : @:privateAccess parent.modifiers.__getUnsafe(_pathThickID, fn);
 
 		__lastAlpha = pathAlpha;
 		__lastThickness = pathThickness;
@@ -207,9 +222,15 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 				ctr.greenMultiplier = negGlow;
 				ctr.blueMultiplier = negGlow;
 				ctr.alphaMultiplier = fAlpha * pathAlpha;
-				ctr.redOffset = Math.round(lastGlowR * absGlow);
-				ctr.greenOffset = Math.round(lastGlowG * absGlow);
-				ctr.blueOffset = Math.round(lastGlowB * absGlow);
+				if (glow != 0) {
+					ctr.redOffset = Math.round(lastGlowR * absGlow);
+					ctr.greenOffset = Math.round(lastGlowG * absGlow);
+					ctr.blueOffset = Math.round(lastGlowB * absGlow);
+				} else {
+					ctr.redOffset = 0;
+					ctr.greenOffset = 0;
+					ctr.blueOffset = 0;
+				}
 				ctr.alphaOffset = 0;
 
 				if (ctr.hasRGBMultipliers() || ctr.alphaMultiplier != 1)
@@ -237,7 +258,22 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 		dc.shader = null;
 		dc.uvs = uvt;
 		dc.indices = indices;
-		dc.color = null;
+		if (!colored && !applyAlpha) {
+			final flat = _flatColors[_lastSlot];
+			flat.redMultiplier = 1;
+			flat.greenMultiplier = 1;
+			flat.blueMultiplier = 1;
+			flat.alphaMultiplier = pathAlpha;
+			flat.redOffset = 0;
+			flat.greenOffset = 0;
+			flat.blueOffset = 0;
+			flat.alphaOffset = 0;
+			dc.color = flat;
+			dc.colors = null;
+		} else {
+			dc.color = null;
+			dc.colors = transforms;
+		}
 		dc.isColored = hasC;
 		dc.hasColorOffsets = hasCOff;
 		return dc;

@@ -3,6 +3,10 @@ package modchart.engine.modifiers.list;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Invert extends Modifier {
 	var invID = 0;
 	var flpID = 0;
@@ -12,6 +16,8 @@ class Invert extends Modifier {
 
 		invID = findID('invert');
 		flpID = findID('flip');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

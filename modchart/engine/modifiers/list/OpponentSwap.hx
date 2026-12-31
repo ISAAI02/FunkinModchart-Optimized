@@ -4,12 +4,18 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class OpponentSwap extends Modifier {
 	var swapID:Int;
 
 	public function new(pf) {
 		super(pf);
 		swapID = findID('opponentSwap');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {

@@ -67,21 +67,35 @@ final class ModifierGroup {
 	@:noCompletion private var __modifierRegistrery:StringMap<Class<Modifier>> = new StringMap();
 
 	@:noCompletion private var __sortedModifiers:Vector<Modifier> = new Vector<Modifier>(32);
-	@:noCompletion private var __activeMods:Vector<Modifier> = new Vector<Modifier>(32);
-	@:noCompletion private var __activeCount:Int = 0;
+	@:noCompletion private var __activePosMods:Vector<Modifier> = new Vector<Modifier>(32);
+	@:noCompletion private var __activeVisMods:Vector<Modifier> = new Vector<Modifier>(32);
+	@:noCompletion private var __activePosCount:Int = 0;
+	@:noCompletion private var __activeVisCount:Int = 0;
 	@:noCompletion private var __activePlayer:Int = -1;
 	@:noCompletion private var __modifierCount:Int = 0;
 	@:noCompletion private var __sortedIDs:Vector<String> = new Vector<String>(32);
 	@:noCompletion private var __idCount:Int = 0;
 
-	@:noCompletion private var _frameActive:Bool = false;
-	@:noCompletion private var _frameSongTime:Float = 0;
-	@:noCompletion private var _frameCurBeat:Float = 0;
+	@:noCompletion public var _frameActive:Bool = false;
+	@:noCompletion public var _frameSongTime:Float = 0;
+	@:noCompletion public var _frameCurBeat:Float = 0;
+	@:noCompletion public var _frameCrochet:Float = 0;
+	@:noCompletion public var _frameScrollSpeed:Float = 0;
+	@:noCompletion public var _frameKeyCount:Int = 4;
+	@:noCompletion public var _frameDownScroll:Bool = false;
+	@:noCompletion public var _frameHalfW:Float = 640;
+	@:noCompletion public var _frameHalfH:Float = 360;
 
-	public inline function beginFrame(songTime:Float, curBeat:Float):Void {
+	public inline function beginFrame(songTime:Float, curBeat:Float, ?crochet:Float = 0, ?scrollSpeed:Float = 0, ?keyCount:Int = 0, ?downScroll:Bool = false):Void {
 		_frameActive = true;
 		_frameSongTime = songTime;
 		_frameCurBeat = curBeat;
+		_frameCrochet = crochet > 0 ? crochet : Adapter.instance.getCurrentCrochet();
+		_frameScrollSpeed = scrollSpeed != 0 ? scrollSpeed : Adapter.instance.getCurrentScrollSpeed();
+		_frameKeyCount = keyCount > 0 ? keyCount : Adapter.instance.getKeyCount();
+		_frameDownScroll = keyCount > 0 ? downScroll : Adapter.instance.getDownscroll();
+		_frameHalfW = flixel.FlxG.width * 0.5;
+		_frameHalfH = flixel.FlxG.height * 0.5;
 		__activePlayer = -1;
 	}
 
@@ -93,13 +107,19 @@ final class ModifierGroup {
 	@:noCompletion private inline function __rebuildActiveForPlayer(player:Int):Void {
 		final mods = __sortedModifiers;
 		final len = __modifierCount;
-		var out = 0;
+		var pOut = 0;
+		var vOut = 0;
 		for (i in 0...len) {
 			final mod = mods[i];
-			if (mod.isEnabled(player))
-				__activeMods[out++] = mod;
+			if (mod.isEnabled(player)) {
+				if (@:privateAccess mod._fmHasPos)
+					__activePosMods[pOut++] = mod;
+				if (@:privateAccess mod._fmHasVis)
+					__activeVisMods[vOut++] = mod;
+			}
 		}
-		__activeCount = out;
+		__activePosCount = pOut;
+		__activeVisCount = vOut;
 		__activePlayer = player;
 	}
 
@@ -195,20 +215,26 @@ final class ModifierGroup {
 		if (!_frameActive || data.player != __activePlayer)
 			__rebuildActiveForPlayer(data.player);
 
-		final mods = __activeMods;
-		final len = __activeCount;
 		var curVisuals = visuals;
-
-		for (i in 0...len) {
-			final mod = mods[i];
-
-			if (!mod.shouldRun(args))
-				continue;
-
-			if (allowPos)
+		if (allowPos) {
+			final posMods = __activePosMods;
+			final posLen = __activePosCount;
+			for (i in 0...posLen) {
+				final mod = posMods[i];
+				if (@:privateAccess !mod._fmSkipShouldRun && !mod.shouldRun(args))
+					continue;
 				pos = mod.render(pos, args);
-			if (allowVis)
+			}
+		}
+		if (allowVis) {
+			final visMods = __activeVisMods;
+			final visLen = __activeVisCount;
+			for (i in 0...visLen) {
+				final mod = visMods[i];
+				if (@:privateAccess !mod._fmSkipShouldRun && !mod.shouldRun(args))
+					continue;
 				curVisuals = mod.visuals(curVisuals, args);
+			}
 		}
 		pos.z *= 0.001 * Config.Z_SCALE;
 		playfield.view.transformVectorInto(pos, pos);
@@ -304,7 +330,8 @@ final class ModifierGroup {
 			final oldMods = __sortedModifiers.copy();
 			final nextLen = oldMods.length + 8;
 			__sortedModifiers = new Vector<Modifier>(nextLen);
-			__activeMods = new Vector<Modifier>(nextLen);
+			__activePosMods = new Vector<Modifier>(nextLen);
+			__activeVisMods = new Vector<Modifier>(nextLen);
 
 			for (i in 0...oldMods.length)
 				__sortedModifiers[i] = oldMods[i];

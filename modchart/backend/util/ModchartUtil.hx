@@ -84,10 +84,42 @@ using StringTools;
 			return false;
 		}
 
-		final RAD = FlxAngle.TO_RAD;
-		_qX.setFromAxisAngle(Vector3D.X_AXIS, angleX * RAD);
-		_qY.setFromAxisAngle(Vector3D.Y_AXIS, angleY * RAD);
-		_qZ.setFromAxisAngle(Vector3D.Z_AXIS, angleZ * RAD);
+		final HALF_RAD = FlxAngle.TO_RAD * 0.5;
+		// Fast-paths for single-axis rotations (skips 4 trig calls + 2 quaternion multiplies)
+		if (angleX == 0 && angleY == 0) {
+			final hz = angleZ * HALF_RAD;
+			out.setTo(0, 0, sin(hz), cos(hz));
+			return true;
+		}
+		if (angleY == 0 && angleZ == 0) {
+			final hx = angleX * HALF_RAD;
+			out.setTo(sin(hx), 0, 0, cos(hx));
+			return true;
+		}
+		if (angleX == 0 && angleZ == 0) {
+			final hy = angleY * HALF_RAD;
+			out.setTo(0, sin(hy), 0, cos(hy));
+			return true;
+		}
+
+		if (angleX != 0) {
+			final hx = angleX * HALF_RAD;
+			_qX.setTo(sin(hx), 0, 0, cos(hx));
+		} else {
+			_qX.setTo(0, 0, 0, 1);
+		}
+		if (angleY != 0) {
+			final hy = angleY * HALF_RAD;
+			_qY.setTo(0, sin(hy), 0, cos(hy));
+		} else {
+			_qY.setTo(0, 0, 0, 1);
+		}
+		if (angleZ != 0) {
+			final hz = angleZ * HALF_RAD;
+			_qZ.setTo(0, 0, sin(hz), cos(hz));
+		} else {
+			_qZ.setTo(0, 0, 0, 1);
+		}
 
 		switch (Config.ROTATION_ORDER) {
 			case Z_X_Y:

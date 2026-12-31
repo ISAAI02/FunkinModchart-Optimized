@@ -23,9 +23,19 @@ final QUAD_INDICES:openfl.Vector<Int> = new openfl.Vector<Int>(6, true, [0, 1, 2
 @:noDebug
 #end
 final class ArrowRenderer extends BaseRenderer<FlxSprite> {
+	var _centered2ID:Int;
+	var _orientID:Int;
 	var __lastOrient:Float = 0;
 	var __lastC2:Float = 0;
 	var __lastPlayer:Int = -1;
+
+	public function new(parent:PlayField) {
+		super(parent);
+		@:privateAccess {
+			_centered2ID = parent.modifiers.__findID('centered2');
+			_orientID = parent.modifiers.__findID('orient');
+		}
+	}
 
 	var _pool:Array<DrawCommand> = [];
 	var _poolIndex:Int = 0;
@@ -77,8 +87,8 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 		final canUseLast = player == __lastPlayer;
 
-		final centered2 = canUseLast ? __lastC2 : (__lastC2 = parent.getPercent('centered2', player));
-		final orient = canUseLast ? __lastOrient : (__lastOrient = parent.getPercent('orient', player));
+		final centered2 = canUseLast ? __lastC2 : (__lastC2 = @:privateAccess parent.modifiers.__getUnsafe(_centered2ID, player));
+		final orient = canUseLast ? __lastOrient : (__lastOrient = @:privateAccess parent.modifiers.__getUnsafe(_orientID, player));
 		__lastPlayer = player;
 
 		// apply centered 2 (aka centered path)
@@ -149,9 +159,8 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 		final hasSkew = (visSkewX != 0 || visSkewY != 0);
 		if (hasSkew) {
-			matrix.identity();
-			matrix.b = ModchartUtil.tan(visSkewY * FlxAngle.TO_RAD);
-			matrix.c = ModchartUtil.tan(visSkewX * FlxAngle.TO_RAD);
+			matrix.b = visSkewY != 0 ? ModchartUtil.tan(visSkewY * FlxAngle.TO_RAD) : 0;
+			matrix.c = visSkewX != 0 ? ModchartUtil.tan(visSkewX * FlxAngle.TO_RAD) : 0;
 		}
 
 		final totalAngleZ = ModchartUtil.getFrameAngle(arrow) + visAngleZ + arrow.angle;
@@ -279,23 +288,36 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 		final color = dc.color;
 		final srcColor = arrow.colorTransform;
+		final hasGlow = visGlow != 0;
 		if (srcColor != null) {
 			color.redMultiplier = negGlow * srcColor.redMultiplier;
 			color.greenMultiplier = negGlow * srcColor.greenMultiplier;
 			color.blueMultiplier = negGlow * srcColor.blueMultiplier;
 			color.alphaMultiplier = finalAlpha;
-			color.redOffset = Math.round(visGlowR * absGlow) + srcColor.redOffset;
-			color.greenOffset = Math.round(visGlowG * absGlow) + srcColor.greenOffset;
-			color.blueOffset = Math.round(visGlowB * absGlow) + srcColor.blueOffset;
+			if (hasGlow) {
+				color.redOffset = Math.round(visGlowR * absGlow) + srcColor.redOffset;
+				color.greenOffset = Math.round(visGlowG * absGlow) + srcColor.greenOffset;
+				color.blueOffset = Math.round(visGlowB * absGlow) + srcColor.blueOffset;
+			} else {
+				color.redOffset = srcColor.redOffset;
+				color.greenOffset = srcColor.greenOffset;
+				color.blueOffset = srcColor.blueOffset;
+			}
 			color.alphaOffset = srcColor.alphaOffset;
 		} else {
 			color.redMultiplier = negGlow;
 			color.greenMultiplier = negGlow;
 			color.blueMultiplier = negGlow;
 			color.alphaMultiplier = finalAlpha;
-			color.redOffset = Math.round(visGlowR * absGlow);
-			color.greenOffset = Math.round(visGlowG * absGlow);
-			color.blueOffset = Math.round(visGlowB * absGlow);
+			if (hasGlow) {
+				color.redOffset = Math.round(visGlowR * absGlow);
+				color.greenOffset = Math.round(visGlowG * absGlow);
+				color.blueOffset = Math.round(visGlowB * absGlow);
+			} else {
+				color.redOffset = 0;
+				color.greenOffset = 0;
+				color.blueOffset = 0;
+			}
 			color.alphaOffset = 0;
 		}
 

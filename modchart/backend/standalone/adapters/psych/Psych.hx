@@ -20,6 +20,10 @@ import flixel.FlxSprite;
 import modchart.Manager;
 import modchart.backend.standalone.IAdapter;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Psych implements IAdapter {
 	private var __fCrochet:Float = 0;
 	private var __cachedItems:Array<Array<Array<FlxSprite>>> = [[[], [], [], []], [[], [], [], []]];
@@ -260,7 +264,7 @@ class Psych implements IAdapter {
 		final noteMembers = PlayState.instance.notes.members;
 		for (i in 0...noteMembers.length) {
 			final note = noteMembers[i];
-			if (note == null || !note.alive)
+			if (note == null || !note.alive || note.alpha <= 0)
 				continue;
 			final p = note.mustPress ? 1 : 0;
 			if (pspr[p] == null)
@@ -272,7 +276,7 @@ class Psych implements IAdapter {
 		final splashMembers = PlayState.instance.grpNoteSplashes.members;
 		for (i in 0...splashMembers.length) {
 			final splash = splashMembers[i];
-			if (splash == null || !splash.alive || !splash.active)
+			if (splash == null || !splash.alive || !splash.active || splash.alpha <= 0)
 				continue;
 			@:privateAccess {
 				if (splash.babyArrow != null) {

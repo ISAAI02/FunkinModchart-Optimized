@@ -4,12 +4,18 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class CounterClockWise extends Modifier {
 	var ccwID:Int;
 
 	public function new(pf) {
 		super(pf);
 		ccwID = findID('counterClockWise');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override public function render(curPos:Vector3, params:ModifierParameters) {
@@ -21,7 +27,7 @@ class CounterClockWise extends Modifier {
 		final centerX = WIDTH * .5;
 		final centerY = HEIGHT * .5;
 		final radiusOffset = ARROW_SIZE * (params.lane - 1.5);
-		final crochet = Adapter.instance.getCurrentCrochet();
+		final crochet = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameCrochet : Adapter.instance.getCurrentCrochet();
 		final angle = strumTime / crochet * 0.25 * Math.PI;
 
 		final radius = 200 + radiusOffset * cos(angle * 0.0625);

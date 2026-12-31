@@ -15,6 +15,10 @@ import modchart.engine.PlayField;
  * 
  * @author TheoDev
  */
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class PathModifier extends Modifier {
 	private var __path:Vector<PathNode>;
 	private var __pathBound(default, set):Float;
@@ -73,6 +77,10 @@ class PathModifier extends Modifier {
 }
 
 @:structInit
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class PathNode {
 	public var x:Float;
 	public var y:Float;

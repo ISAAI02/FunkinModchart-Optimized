@@ -6,6 +6,10 @@ import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.VisualParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Skew extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -25,6 +29,18 @@ class Skew extends Modifier {
 			xLaneIDs[l] = findID('skewX$l');
 			yLaneIDs[l] = findID('skewY$l');
 		}
+		_fmHasPos = false;
+		_fmSkipShouldRun = true;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		if (getUnsafe(xID, player) != 0 || getUnsafe(yID, player) != 0)
+			return true;
+		for (l in 0...MAX_CACHED_LANES) {
+			if (getUnsafe(xLaneIDs[l], player) != 0 || getUnsafe(yLaneIDs[l], player) != 0)
+				return true;
+		}
+		return false;
 	}
 
 	override public function visuals(data:VisualParameters, params:ModifierParameters):VisualParameters {

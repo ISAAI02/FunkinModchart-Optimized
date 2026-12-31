@@ -10,6 +10,10 @@ import modchart.backend.util.ModchartUtil;
 
 // Default modifier
 // Handles scroll speed, scroll angle and reverse modifiers
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Reverse extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -58,12 +62,14 @@ class Reverse extends Modifier {
 			revLaneIDs[l] = findID('reverse$l');
 			xmodLaneIDs[l] = findID('xmod$l');
 		}
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	public function getReverseValue(dir:Int, player:Int) {
-		var kNum = getKeyCount();
+		final kNum = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameKeyCount : getKeyCount();
 		var val:Float = 0;
-		if (dir >= Math.floor(kNum * 0.5))
+		if (dir >= (kNum >> 1))
 			val = val + getUnsafe(splitID, player);
 
 		if ((dir % 2) == 1)
@@ -85,7 +91,7 @@ class Reverse extends Modifier {
 		}
 
 		// downscroll
-		if (Adapter.instance.getDownscroll())
+		if (@:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameDownScroll : Adapter.instance.getDownscroll())
 			val = 1 - val;
 		return val;
 	}
@@ -100,7 +106,8 @@ class Reverse extends Modifier {
 		if (centerPercent != 0)
 			shift = FlxMath.lerp(shift, (HEIGHT * 0.5) - ARROW_SIZEDIV2, centerPercent);
 
-		var distance = params.distance * Adapter.instance.getCurrentScrollSpeed();
+		final scrollSpeed = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameScrollSpeed : Adapter.instance.getCurrentScrollSpeed();
+		var distance = params.distance * scrollSpeed;
 
 		_scrollVec.setTo(0, FlxMath.lerp(distance, -distance, reversePerc), 0);
 		applyScrollMods(_scrollVec, params);
@@ -139,6 +146,21 @@ class Reverse extends Modifier {
 		// angleY doesnt do anything if angleX and angleZ are disabled
 		if (angleX == 0 && angleZ == 0)
 			return scroll;
+
+		// Fast-paths for single-axis scroll rotation of (0, scroll.y, 0)
+		final sy = scroll.y;
+		if (angleY == 0 && angleZ == 0) {
+			final rad = angleX * (Math.PI / 180.0);
+			scroll.y = sy * cos(rad);
+			scroll.z = sy * sin(rad);
+			return scroll;
+		}
+		if (angleX == 0 && angleY == 0) {
+			final rad = angleZ * (Math.PI / 180.0);
+			scroll.x = -sy * sin(rad);
+			scroll.y = sy * cos(rad);
+			return scroll;
+		}
 
 		return ModchartUtil.rotate3DVectorInto(scroll, angleX, angleY, angleZ, scroll);
 	}

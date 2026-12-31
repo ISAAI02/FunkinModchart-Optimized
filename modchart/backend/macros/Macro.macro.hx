@@ -63,13 +63,14 @@ class Macro {
 		final visField:Field = {
 			name: "_fmVisible",
 			access: [APublic],
-			kind: FieldType.FVar(macro :Null<Bool>, macro true),
+			kind: FieldType.FVar(macro :Bool, macro true),
 			pos: pos
 		};
+		final isCodename = Context.definedValue("FM_ENGINE") == "CODENAME";
 		final extraField:Field = {
 			name: "_fmExtra",
 			access: [APublic],
-			kind: FieldType.FVar(macro :Dynamic, macro {}),
+			kind: FieldType.FVar(macro :Dynamic, isCodename ? macro {} : macro null),
 			pos: pos
 		};
 
@@ -183,104 +184,147 @@ class Macro {
 						cameraBounds = rect.set(0, 0, FlxG.width, FlxG.height);
 
 					var verticesLength:Int = vertices.length;
+					if (verticesLength == 0) {
+						position.putWeak();
+						cameraBounds.putWeak();
+						return;
+					}
+
+					// Pre-check bounds in local registers before writing to buffers (fixes culling bug & avoids splice())
+					var minX:Float = position.x + vertices[0];
+					var maxX:Float = minX;
+					var minY:Float = position.y + vertices[1];
+					var maxY:Float = minY;
+					var bi:Int = 2;
+					while (bi < verticesLength) {
+						final vx = position.x + vertices[bi];
+						final vy = position.y + vertices[bi + 1];
+						if (vx < minX) minX = vx;
+						else if (vx > maxX) maxX = vx;
+						if (vy < minY) minY = vy;
+						else if (vy > maxY) maxY = vy;
+						bi += 2;
+					}
+
+					if (maxX < cameraBounds.x || minX > cameraBounds.x + cameraBounds.width
+						|| maxY < cameraBounds.y || minY > cameraBounds.y + cameraBounds.height) {
+						position.putWeak();
+						cameraBounds.putWeak();
+						return;
+					}
+
 					var prevVerticesLength:Int = this.vertices.length;
 					var numberOfVertices:Int = Std.int(verticesLength / 2);
 					var prevIndicesLength:Int = this.indices.length;
 					var prevUVTDataLength:Int = this.uvtData.length;
 					var prevNumberOfVertices:Int = this.numVertices;
-					var prevColorsPos:Int = colorsPosition;
 					var prevColorsLength:Int = this.colors.length;
 
-					var tempX:Float, tempY:Float;
 					var i:Int = 0;
 					var currentVertexPosition:Int = prevVerticesLength;
-
+					final posX = position.x;
+					final posY = position.y;
 					while (i < verticesLength) {
-						tempX = position.x + vertices[i];
-						tempY = position.y + vertices[i + 1];
-
-						this.vertices[currentVertexPosition++] = tempX;
-						this.vertices[currentVertexPosition++] = tempY;
-
-						if (i == 0) {
-							bounds.set(tempX, tempY, 0, 0);
-						} else {
-							inflateBounds(bounds, tempX, tempY);
-						}
-
-						i = i + 2;
+						this.vertices[currentVertexPosition++] = posX + vertices[i];
+						this.vertices[currentVertexPosition++] = posY + vertices[i + 1];
+						i += 2;
 					}
 
 					var indicesLength:Int = indices.length;
-					if (!cameraBounds.overlaps(bounds)) {
-						this.vertices.splice(this.vertices.length - verticesLength, verticesLength);
-					} else {
-						var uvtDataLength:Int = uvtData.length;
-						for (i in 0...uvtDataLength) {
-							this.uvtData[prevUVTDataLength + i] = uvtData[i];
-						}
-
-						for (i in 0...indicesLength) {
-							this.indices[prevIndicesLength + i] = indices[i] + prevNumberOfVertices;
-						}
-
-						if (colored) {
-							for (i in 0...numberOfVertices) {
-								this.colors[prevColorsLength + i] = 0;
-							}
-
-							colorsPosition += numberOfVertices;
-						}
-
-						verticesPosition = verticesPosition + verticesLength;
-						indicesPosition = indicesPosition + indicesLength;
+					var uvtDataLength:Int = uvtData.length;
+					for (ui in 0...uvtDataLength) {
+						this.uvtData[prevUVTDataLength + ui] = uvtData[ui];
 					}
+
+					for (ii in 0...indicesLength) {
+						this.indices[prevIndicesLength + ii] = indices[ii] + prevNumberOfVertices;
+					}
+
+					if (colored) {
+						for (ci in 0...numberOfVertices) {
+							this.colors[prevColorsLength + ci] = 0;
+						}
+						colorsPosition += numberOfVertices;
+					}
+
+					verticesPosition += verticesLength;
+					indicesPosition += indicesLength;
 
 					position.putWeak();
 					cameraBounds.putWeak();
 
 					#if (flixel >= "5.2.0")
-					for (_ in 0...indicesLength) {
-						final possibleTransform = transforms[Math.floor(_ / indicesLength * transforms.length)];
-
-						var alphaMultiplier = 1.;
-
-						if (possibleTransform != null)
-							alphaMultiplier = possibleTransform.alphaMultiplier;
-
-						alphas.push(alphaMultiplier);
-					}
-
-					if (colored || hasColorOffsets) {
+					final tLen = transforms.length;
+					final needColors = colored || hasColorOffsets;
+					if (needColors) {
 						if (colorMultipliers == null)
 							colorMultipliers = [];
-
 						if (colorOffsets == null)
 							colorOffsets = [];
+					}
 
-						for (_ in 0...indicesLength) {
-							final transform = transforms[Math.floor(_ / indicesLength * transforms.length)];
-							if (transform != null) {
-								colorMultipliers.push(transform.redMultiplier);
-								colorMultipliers.push(transform.greenMultiplier);
-								colorMultipliers.push(transform.blueMultiplier);
+					var aPos = alphas.length;
+					var mPos = needColors ? colorMultipliers.length : 0;
+					var oPos = needColors ? colorOffsets.length : 0;
+					alphas.resize(aPos + indicesLength);
+					if (needColors) {
+						colorMultipliers.resize(mPos + indicesLength * 4);
+						colorOffsets.resize(oPos + indicesLength * 4);
+					}
 
-								colorOffsets.push(transform.redOffset);
-								colorOffsets.push(transform.greenOffset);
-								colorOffsets.push(transform.blueOffset);
-								colorOffsets.push(transform.alphaOffset);
+					if (tLen > 0 && indicesLength == tLen * 6) {
+						for (s in 0...tLen) {
+							final tr = transforms[s];
+							final am = tr != null ? tr.alphaMultiplier : 1.0;
+							if (needColors) {
+								final rm = tr != null ? tr.redMultiplier : 1.0;
+								final gm = tr != null ? tr.greenMultiplier : 1.0;
+								final bm = tr != null ? tr.blueMultiplier : 1.0;
+								final ro = tr != null ? tr.redOffset : 0.0;
+								final go = tr != null ? tr.greenOffset : 0.0;
+								final bo = tr != null ? tr.blueOffset : 0.0;
+								final ao = tr != null ? tr.alphaOffset : 0.0;
+								for (_ in 0...6) {
+									alphas[aPos++] = am;
+									colorMultipliers[mPos++] = rm;
+									colorMultipliers[mPos++] = gm;
+									colorMultipliers[mPos++] = bm;
+									colorMultipliers[mPos++] = 1.0;
+									colorOffsets[oPos++] = ro;
+									colorOffsets[oPos++] = go;
+									colorOffsets[oPos++] = bo;
+									colorOffsets[oPos++] = ao;
+								}
 							} else {
-								colorMultipliers.push(1);
-								colorMultipliers.push(1);
-								colorMultipliers.push(1);
-
-								colorOffsets.push(0);
-								colorOffsets.push(0);
-								colorOffsets.push(0);
-								colorOffsets.push(0);
+								for (_ in 0...6) {
+									alphas[aPos++] = am;
+								}
 							}
-
-							colorMultipliers.push(1);
+						}
+					} else {
+						for (_ in 0...indicesLength) {
+							final tr = tLen > 0 ? transforms[Math.floor(_ / indicesLength * tLen)] : null;
+							alphas[aPos++] = tr != null ? tr.alphaMultiplier : 1.0;
+							if (needColors) {
+								if (tr != null) {
+									colorMultipliers[mPos++] = tr.redMultiplier;
+									colorMultipliers[mPos++] = tr.greenMultiplier;
+									colorMultipliers[mPos++] = tr.blueMultiplier;
+									colorOffsets[oPos++] = tr.redOffset;
+									colorOffsets[oPos++] = tr.greenOffset;
+									colorOffsets[oPos++] = tr.blueOffset;
+									colorOffsets[oPos++] = tr.alphaOffset;
+								} else {
+									colorMultipliers[mPos++] = 1.0;
+									colorMultipliers[mPos++] = 1.0;
+									colorMultipliers[mPos++] = 1.0;
+									colorOffsets[oPos++] = 0.0;
+									colorOffsets[oPos++] = 0.0;
+									colorOffsets[oPos++] = 0.0;
+									colorOffsets[oPos++] = 0.0;
+								}
+								colorMultipliers[mPos++] = 1.0;
+							}
 						}
 					}
 					#end

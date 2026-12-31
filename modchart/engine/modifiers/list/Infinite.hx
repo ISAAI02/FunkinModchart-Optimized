@@ -5,12 +5,18 @@ import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.util.ModchartUtil;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Infinite extends Modifier {
 	var infID:Int;
 
 	public function new(pf) {
 		super(pf);
 		infID = findID('infinite');
+		_fmHasVis = false;
+		_fmSkipShouldRun = true;
 	}
 
 	override function render(pos:Vector3, params:ModifierParameters) {

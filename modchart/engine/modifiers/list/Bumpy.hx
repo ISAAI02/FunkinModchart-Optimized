@@ -4,6 +4,10 @@ import haxe.ds.Vector;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 private final class BumpyAxisIDs {
 	public var valID:Int;
 	public var offsetID:Int;
@@ -32,6 +36,10 @@ private final class BumpyAxisIDs {
 	}
 }
 
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class Bumpy extends Modifier {
 	static inline final MAX_CACHED_LANES:Int = 16;
 
@@ -65,6 +73,26 @@ class Bumpy extends Modifier {
 		angX = new BumpyAxisIDs(this, 'Angle', 'x', MAX_CACHED_LANES);
 		angY = new BumpyAxisIDs(this, 'Angle', 'y', MAX_CACHED_LANES);
 		angZ = new BumpyAxisIDs(this, 'Angle', 'z', MAX_CACHED_LANES);
+		_fmSkipShouldRun = true;
+	}
+
+	inline function hasAxis(ids:BumpyAxisIDs, player:Int):Bool {
+		var active = getUnsafe(ids.valID, player) != 0;
+		if (!active) {
+			final lanes = ids.laneValIDs;
+			for (l in 0...MAX_CACHED_LANES) {
+				if (getUnsafe(lanes[l], player) != 0) {
+					active = true;
+					break;
+				}
+			}
+		}
+		return active;
+	}
+
+	override public function isEnabled(player:Int):Bool {
+		return hasAxis(posBase, player) || hasAxis(posX, player) || hasAxis(posY, player) || hasAxis(posZ, player)
+			|| hasAxis(angBase, player) || hasAxis(angX, player) || hasAxis(angY, player) || hasAxis(angZ, player);
 	}
 
 	static final M_24 = 1 / 24;
@@ -78,10 +106,11 @@ class Bumpy extends Modifier {
 		final offset = getUnsafe(ids.offsetID, player) + (inCache ? getUnsafe(ids.laneOffsetIDs[lane], player) : 0);
 		final period = getUnsafe(ids.periodID, player) + (inCache ? getUnsafe(ids.lanePeriodIDs[lane], player) : 0);
 		final mult = getUnsafe(ids.multID, player) + (inCache ? getUnsafe(ids.laneMultIDs[lane], player) : 0);
-		final scrollSpeed = getScrollSpeed();
+		final scrollSpeed = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameScrollSpeed : getScrollSpeed();
+		final keyCount = @:privateAccess pf.modifiers._frameActive ? pf.modifiers._frameKeyCount : getKeyCount();
 
 		final bumpyMath = 40 * sin(((params.distance * 0.01) + (100.0 * offset) / ((period * (mult * 24.0)) +
-			24.0)) / ((scrollSpeed * mult) / 2)) * (getKeyCount() / 2.0);
+			24.0)) / ((scrollSpeed * mult) / 2)) * (keyCount / 2.0);
 		return amount * bumpyMath;
 	}
 

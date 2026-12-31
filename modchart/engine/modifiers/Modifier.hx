@@ -29,6 +29,10 @@ class Modifier {
 		return data;
 	}
 
+	@:noCompletion public var _fmHasPos:Bool = true;
+	@:noCompletion public var _fmHasVis:Bool = true;
+	@:noCompletion public var _fmSkipShouldRun:Bool = false;
+
 	public function shouldRun(params:ModifierParameters):Bool
 		return false;
 

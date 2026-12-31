@@ -86,10 +86,27 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	private var _segB:HoldSegmentBuf = {};
 	private var _segScratch:HoldSegmentBuf = {};
 
+	var _longID:Int;
+	var _shortID:Int;
+	var _c2ID:Int;
+	var _dizzyID:Int;
+	var _rotXID:Int;
+	var _rotYID:Int;
+	var _rotZID:Int;
+
 	public function new(parent:PlayField) {
 		super(parent);
 
 		parent.setPercent('dizzyHolds', 1, -1);
+		@:privateAccess {
+			_longID = parent.modifiers.__findID('longHolds');
+			_shortID = parent.modifiers.__findID('shortHolds');
+			_c2ID = parent.modifiers.__findID('centered2');
+			_dizzyID = parent.modifiers.__findID('dizzyHolds');
+			_rotXID = parent.modifiers.__findID('holdRotateX');
+			_rotYID = parent.modifiers.__findID('holdRotateY');
+			_rotZID = parent.modifiers.__findID('holdRotateZ');
+		}
 	}
 
 	override public function resetFrameCache():Void {
@@ -225,26 +242,34 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		final visScaleY = seg.visScaleY;
 
 		final hasDizzy = __dizzy != 0 && visAngleY != 0;
+		var dizzyCos = 1.0;
+		var dizzySin = 0.0;
+		if (hasDizzy) {
+			final hy = visAngleY * __dizzy * FlxAngle.TO_RAD;
+			dizzyCos = ModchartUtil.cos(hy);
+			dizzySin = ModchartUtil.sin(hy);
+		}
 		final hasSkew = (visSkewX != 0 || visSkewY != 0);
 		if (hasSkew) {
-			__matrix.identity();
-			__matrix.b = ModchartUtil.tan(visSkewY * FlxAngle.TO_RAD);
-			__matrix.c = ModchartUtil.tan(visSkewX * FlxAngle.TO_RAD);
+			__matrix.b = visSkewY != 0 ? ModchartUtil.tan(visSkewY * FlxAngle.TO_RAD) : 0;
+			__matrix.c = visSkewX != 0 ? ModchartUtil.tan(visSkewX * FlxAngle.TO_RAD) : 0;
 		}
 
 		@:privateAccess
 		for (i in 0...2) {
 			final qOut = (i == 0) ? seg.left : seg.right;
-			if (i == 0)
-				qOut.setTo(-uy * size, ux * size, 0);
-			else
-				qOut.setTo(uy * size, -ux * size, 0);
+			var lx = (i == 0) ? (-uy * size) : (uy * size);
+			var ly = (i == 0) ? (ux * size) : (-ux * size);
+			var lz = 0.0;
 
-			if (hasDizzy)
-				ModchartUtil.rotate3DVectorInto(qOut, 0, visAngleY * __dizzy, 0, qOut);
+			if (hasDizzy) {
+				// Pure Y-axis rotation: avoids 3 quaternions per edge
+				lz = -lx * dizzySin;
+				lx = lx * dizzyCos;
+			}
 
-			var rx = qOut.x;
-			var ry = qOut.y;
+			var rx = lx;
+			var ry = ly;
 			if (hasSkew) {
 				final tx = __matrix.__transformX(rx, ry);
 				final ty = __matrix.__transformY(rx, ry);
@@ -254,7 +279,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			rx = rx * zScale * visScaleX;
 			ry = ry * zScale * visScaleY;
 
-			__segView.setTo(rx + curX, ry + curY, qOut.z);
+			__segView.setTo(rx + curX, ry + curY, lz);
 			__rotateTailInto(__segView, __segView, hasHoldRot);
 			__segView.z *= 0.001;
 
@@ -320,14 +345,16 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 
 		final canUseLast = __lastPlayer == player;
 
-		// refresh global mods percents
-		__long = canUseLast ? __lastLong : (__lastLong = parent.getPercent('longHolds', player) - parent.getPercent('shortHolds', player) + 1);
-		__centered2 = canUseLast ? __lastC2 : (__lastC2 = parent.getPercent('centered2', player));
-		__dizzy = canUseLast ? __lastDizzy : (__lastDizzy = parent.getPercent('dizzyHolds', player));
-
-		__rotateX = canUseLast ? __lastRX : (__lastRX = parent.getPercent('holdRotateX', player));
-		__rotateY = canUseLast ? __lastRY : (__lastRY = parent.getPercent('holdRotateY', player));
-		__rotateZ = canUseLast ? __lastRZ : (__lastRZ = parent.getPercent('holdRotateZ', player));
+		// refresh global mods percents (precomputed IDs)
+		@:privateAccess {
+			final mods = parent.modifiers;
+			__long = canUseLast ? __lastLong : (__lastLong = mods.__getUnsafe(_longID, player) - mods.__getUnsafe(_shortID, player) + 1);
+			__centered2 = canUseLast ? __lastC2 : (__lastC2 = mods.__getUnsafe(_c2ID, player));
+			__dizzy = canUseLast ? __lastDizzy : (__lastDizzy = mods.__getUnsafe(_dizzyID, player));
+			__rotateX = canUseLast ? __lastRX : (__lastRX = mods.__getUnsafe(_rotXID, player));
+			__rotateY = canUseLast ? __lastRY : (__lastRY = mods.__getUnsafe(_rotYID, player));
+			__rotateZ = canUseLast ? __lastRZ : (__lastRZ = mods.__getUnsafe(_rotZID, player));
+		}
 		__lastPlayer = player;
 
 		final parentTime = Adapter.instance.getHoldParentTime(item);
@@ -471,9 +498,15 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			ctr.greenMultiplier = negGlow * srcGM;
 			ctr.blueMultiplier = negGlow * srcBM;
 			ctr.alphaMultiplier = seg1.alpha * item.alpha;
-			ctr.redOffset = Math.round(seg1.glowR * absGlow) + srcRO;
-			ctr.greenOffset = Math.round(seg1.glowG * absGlow) + srcGO;
-			ctr.blueOffset = Math.round(seg1.glowB * absGlow) + srcBO;
+			if (seg1.glow != 0) {
+				ctr.redOffset = Math.round(seg1.glowR * absGlow) + srcRO;
+				ctr.greenOffset = Math.round(seg1.glowG * absGlow) + srcGO;
+				ctr.blueOffset = Math.round(seg1.glowB * absGlow) + srcBO;
+			} else {
+				ctr.redOffset = srcRO;
+				ctr.greenOffset = srcGO;
+				ctr.blueOffset = srcBO;
+			}
 			ctr.alphaOffset = srcAO;
 
 			if (subIndex > 0 && uniformColor) {

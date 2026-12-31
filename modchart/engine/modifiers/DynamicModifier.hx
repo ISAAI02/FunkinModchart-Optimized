@@ -40,6 +40,44 @@ class DynamicModifier extends Modifier {
 
 	private var __skipRender:Bool = false;
 	private var __skipVisuals:Bool = false;
+	private var _safePos:Vector3 = new Vector3();
+	private var _safeParams:ModifierParameters = {
+		songTime: 0,
+		hitTime: 0,
+		distance: 0,
+		curBeat: 0,
+		lane: 0,
+		player: 0,
+		isTapArrow: false
+	};
+	private var _safeData:VisualParameters = {};
+
+	inline function copyParams(src:ModifierParameters):ModifierParameters {
+		_safeParams.songTime = src.songTime;
+		_safeParams.hitTime = src.hitTime;
+		_safeParams.distance = src.distance;
+		_safeParams.curBeat = src.curBeat;
+		_safeParams.lane = src.lane;
+		_safeParams.player = src.player;
+		_safeParams.isTapArrow = src.isTapArrow;
+		return _safeParams;
+	}
+
+	inline function copyData(src:VisualParameters):VisualParameters {
+		_safeData.scaleX = src.scaleX;
+		_safeData.scaleY = src.scaleY;
+		_safeData.alpha = src.alpha;
+		_safeData.glow = src.glow;
+		_safeData.glowR = src.glowR;
+		_safeData.glowG = src.glowG;
+		_safeData.glowB = src.glowB;
+		_safeData.angleX = src.angleX;
+		_safeData.angleY = src.angleY;
+		_safeData.angleZ = src.angleZ;
+		_safeData.skewX = src.skewX;
+		_safeData.skewY = src.skewY;
+		return _safeData;
+	}
 
 	/**
 	 * Applies the position transformation defined by `renderFunc`.
@@ -51,8 +89,16 @@ class DynamicModifier extends Modifier {
 		if (__skipRender || renderFunc == null)
 			return position;
 
-		final safePos = nullSafety ? position.clone() : position;
-		final safeParams = nullSafety ? Reflect.copy(params) : params;
+		var safePos:Vector3;
+		var safeParams:ModifierParameters;
+		if (nullSafety) {
+			_safePos.copyFrom(position);
+			safePos = _safePos;
+			safeParams = copyParams(params);
+		} else {
+			safePos = position;
+			safeParams = params;
+		}
 
 		final translation:Null<Vector3> = renderFunc(safePos, safeParams);
 
@@ -74,8 +120,8 @@ class DynamicModifier extends Modifier {
 		if (__skipVisuals || visualsFunc == null)
 			return data;
 
-		final safeData = nullSafety ? Reflect.copy(data) : data;
-		final safeParams = nullSafety ? Reflect.copy(params) : params;
+		final safeData = nullSafety ? copyData(data) : data;
+		final safeParams = nullSafety ? copyParams(params) : params;
 
 		final modifiedVisuals:Null<VisualParameters> = visualsFunc(safeData, safeParams);
 
