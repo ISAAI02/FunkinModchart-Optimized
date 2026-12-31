@@ -144,22 +144,24 @@ class Psych implements IAdapter {
 	}
 
 	inline function getStrumFromInfo(lane:Int, player:Int):Strum {
-		var cached = (__cachedStrums[player] != null) ? __cachedStrums[player][lane] : null;
-		if (cached != null && cached.alive)
-			return cached;
-
-		final group = player == 0 ? PlayState.instance.opponentStrums : PlayState.instance.playerStrums;
-		final members = group.members;
-		for (i in 0...members.length) {
-			final str = members[i];
-			if (str != null) @:privateAccess if (str.noteData == lane) {
-				if (__cachedStrums[player] == null)
-					__cachedStrums[player] = [];
-				__cachedStrums[player][lane] = str;
-				return str;
+		var found:Strum = (__cachedStrums[player] != null) ? __cachedStrums[player][lane] : null;
+		if (found == null || !found.alive) {
+			final group = player == 0 ? PlayState.instance.opponentStrums : PlayState.instance.playerStrums;
+			final members = group.members;
+			found = null;
+			for (i in 0...members.length) {
+				final str = members[i];
+				@:privateAccess
+				if (str != null && str.noteData == lane) {
+					if (__cachedStrums[player] == null)
+						__cachedStrums[player] = [];
+					__cachedStrums[player][lane] = str;
+					found = str;
+					break;
+				}
 			}
 		}
-		return null;
+		return found;
 	}
 
 	public function getDefaultReceptorX(lane:Int, player:Int):Float {
