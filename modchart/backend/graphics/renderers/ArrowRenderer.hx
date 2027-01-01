@@ -153,8 +153,8 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 			visAngleZ += FlxAngle.wrapAngle((-90 + (Math.atan2(nextPos.y - posY, nextPos.x - posX) * FlxAngle.TO_DEG)) * orient);
 		}
 
-		final depth = posZ;
-		final depthScale = depth != 0 ? (1 / depth) : 1;
+		final depth = posZ > 0.0001 ? posZ : 0.0001;
+		final depthScale = 1.0 / depth;
 		final planeWidth = arrow.frame.frame.width * arrow.scale.x * .5;
 		final planeHeight = arrow.frame.frame.height * arrow.scale.y * .5;
 

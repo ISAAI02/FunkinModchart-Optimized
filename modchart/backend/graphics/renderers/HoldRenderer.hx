@@ -216,7 +216,8 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 
 		seg.origin.setTo(origin.pos.x, origin.pos.y, 0);
 		seg.curZ = curZ;
-		seg.zScale = curZ != 0 ? (1 / curZ) : 1;
+		final safeCurZ = curZ > 0.0001 ? curZ : 0.0001;
+		seg.zScale = 1.0 / safeCurZ;
 		seg.alpha = visuals.alpha;
 		seg.glow = visuals.glow;
 		seg.glowR = visuals.glowR;
@@ -461,7 +462,8 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 				final t = (subIndex + 1) * invSubs;
 				seg2.origin.setTo(startOX + (endOX - startOX) * t, startOY + (endOY - startOY) * t, 0);
 				seg2.curZ = startOZ + (endOZ - startOZ) * t;
-				seg2.zScale = seg2.curZ != 0 ? (1.0 / seg2.curZ) : 1.0;
+				final safeZ2 = seg2.curZ > 0.0001 ? seg2.curZ : 0.0001;
+				seg2.zScale = 1.0 / safeZ2;
 				seg2.alpha = seg1.alpha;
 				seg2.glow = seg1.glow;
 				seg2.glowR = seg1.glowR;

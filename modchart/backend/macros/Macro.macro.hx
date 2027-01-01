@@ -138,6 +138,185 @@ class Macro {
 
 	public static function buildFlxDrawTrianglesItem():Array<Field> {
 		var fields = Context.getBuildFields();
+
+		// Patch render() to clear stale colorMultiplier/colorOffset arrays on shared FlxShader
+		// instances (prevents ANGLE D3D11 GL_INVALID_OPERATION attribute buffer overflow on Xbox UWP)
+		// and patch addTriangles() to pre-cull before appending vertex attributes (fixes Flixel 5.6.1
+		// quadratic numTriangles growth and culling alpha/color desync across all targets).
+		for (f in fields) {
+			if (f.name == 'render') {
+				switch (f.kind) {
+					case FFun(fun) if (fun.expr != null):
+						final origExpr = fun.expr;
+						fun.expr = macro {
+							#if !flash
+							if (indices != null && indices.length > 0 && graphics != null) {
+								final _fmSh = this.shader != null ? this.shader : graphics.shader;
+								if (_fmSh != null) {
+									if (!(colored || hasColorOffsets)) {
+										if (_fmSh.colorMultiplier != null) _fmSh.colorMultiplier.value = null;
+										if (_fmSh.colorOffset != null) _fmSh.colorOffset.value = null;
+									} else {
+										final _fmNeed = indices.length * 4;
+										if (colorMultipliers == null) colorMultipliers = [];
+										if (colorOffsets == null) colorOffsets = [];
+										if (colorMultipliers.length < _fmNeed) {
+											var _fmM = colorMultipliers.length;
+											colorMultipliers.resize(_fmNeed);
+											while (_fmM < _fmNeed) {
+												colorMultipliers[_fmM++] = 1.0;
+											}
+										}
+										if (colorOffsets.length < _fmNeed) {
+											var _fmO = colorOffsets.length;
+											colorOffsets.resize(_fmNeed);
+											while (_fmO < _fmNeed) {
+												colorOffsets[_fmO++] = 0.0;
+											}
+										}
+									}
+									if (alphas != null && alphas.length < indices.length) {
+										var _fmA = alphas.length;
+										alphas.resize(indices.length);
+										while (_fmA < indices.length) {
+											alphas[_fmA++] = 1.0;
+										}
+									}
+								}
+							}
+							#end
+							$origExpr;
+						};
+					default:
+				}
+			} else if (f.name == 'addTriangles') {
+				switch (f.kind) {
+					case FFun(fun):
+						fun.expr = macro {
+							if (position == null)
+								position = point.set();
+
+							if (cameraBounds == null)
+								cameraBounds = rect.set(0, 0, FlxG.width, FlxG.height);
+
+							var verticesLength:Int = vertices.length;
+							if (verticesLength == 0) {
+								position.putWeak();
+								cameraBounds.putWeak();
+								return;
+							}
+
+							final posX = position.x;
+							final posY = position.y;
+							var minX:Float = posX + vertices[0];
+							var maxX:Float = minX;
+							var minY:Float = posY + vertices[1];
+							var maxY:Float = minY;
+							var bi:Int = 2;
+							while (bi < verticesLength) {
+								final vx = posX + vertices[bi];
+								final vy = posY + vertices[bi + 1];
+								if (vx < minX) minX = vx;
+								else if (vx > maxX) maxX = vx;
+								if (vy < minY) minY = vy;
+								else if (vy > maxY) maxY = vy;
+								bi += 2;
+							}
+
+							if (maxX < cameraBounds.x || minX > cameraBounds.x + cameraBounds.width
+								|| maxY < cameraBounds.y || minY > cameraBounds.y + cameraBounds.height) {
+								position.putWeak();
+								cameraBounds.putWeak();
+								return;
+							}
+
+							var prevVerticesLength:Int = this.vertices.length;
+							var numberOfVertices:Int = Std.int(verticesLength / 2);
+							var prevIndicesLength:Int = this.indices.length;
+							var prevUVTDataLength:Int = this.uvtData.length;
+							var prevNumberOfVertices:Int = this.numVertices;
+
+							var i:Int = 0;
+							var currentVertexPosition:Int = prevVerticesLength;
+							while (i < verticesLength) {
+								this.vertices[currentVertexPosition++] = posX + vertices[i];
+								this.vertices[currentVertexPosition++] = posY + vertices[i + 1];
+								i += 2;
+							}
+
+							var indicesLength:Int = indices.length;
+							var uvtDataLength:Int = uvtData.length;
+							for (ui in 0...uvtDataLength) {
+								this.uvtData[prevUVTDataLength + ui] = uvtData[ui];
+							}
+
+							for (ii in 0...indicesLength) {
+								this.indices[prevIndicesLength + ii] = indices[ii] + prevNumberOfVertices;
+							}
+
+							#if (flixel < "6.0.0")
+							if (colored) {
+								var prevColorsLength:Int = this.colors.length;
+								var srcColorsLen:Int = colors != null ? colors.length : 0;
+								for (ci in 0...numberOfVertices) {
+									this.colors[prevColorsLength + ci] = ci < srcColorsLen ? colors[ci] : 0;
+								}
+								colorsPosition += numberOfVertices;
+							}
+							#end
+
+							verticesPosition += verticesLength;
+							indicesPosition += indicesLength;
+
+							position.putWeak();
+							cameraBounds.putWeak();
+
+							#if !flash
+							final am = transform != null ? transform.alphaMultiplier : 1.0;
+							if (alphas == null)
+								alphas = [];
+							var aPos = alphas.length;
+							alphas.resize(aPos + indicesLength);
+							for (_ in 0...indicesLength) {
+								alphas[aPos++] = am;
+							}
+
+							if (colored || hasColorOffsets) {
+								if (colorMultipliers == null)
+									colorMultipliers = [];
+								if (colorOffsets == null)
+									colorOffsets = [];
+
+								final rm = transform != null ? transform.redMultiplier : 1.0;
+								final gm = transform != null ? transform.greenMultiplier : 1.0;
+								final bm = transform != null ? transform.blueMultiplier : 1.0;
+								final ro = transform != null ? transform.redOffset : 0.0;
+								final go = transform != null ? transform.greenOffset : 0.0;
+								final bo = transform != null ? transform.blueOffset : 0.0;
+								final ao = transform != null ? transform.alphaOffset : 0.0;
+
+								var mPos = colorMultipliers.length;
+								var oPos = colorOffsets.length;
+								colorMultipliers.resize(mPos + indicesLength * 4);
+								colorOffsets.resize(oPos + indicesLength * 4);
+								for (_ in 0...indicesLength) {
+									colorMultipliers[mPos++] = rm;
+									colorMultipliers[mPos++] = gm;
+									colorMultipliers[mPos++] = bm;
+									colorMultipliers[mPos++] = 1.0;
+									colorOffsets[oPos++] = ro;
+									colorOffsets[oPos++] = go;
+									colorOffsets[oPos++] = bo;
+									colorOffsets[oPos++] = ao;
+								}
+							}
+							#end
+						};
+					default:
+				}
+			}
+		}
+
 		var newField:Field = {
 			name: 'addGradientTriangles',
 			pos: Context.currentPos(),
@@ -333,6 +512,36 @@ class Macro {
 		};
 
 		fields.push(newField);
+
+		return fields;
+	}
+
+	public static function buildFlxDrawQuadsItem():Array<Field> {
+		var fields = Context.getBuildFields();
+
+		// Clear stale colorMultiplier/colorOffset arrays on shared FlxShader instances
+		// when rendering uncolored quad batches (fixes ANGLE D3D11 buffer bounds rejection).
+		for (f in fields) {
+			if (f.name == 'render') {
+				switch (f.kind) {
+					case FFun(fun) if (fun.expr != null):
+						final origExpr = fun.expr;
+						fun.expr = macro {
+							#if !flash
+							if (rects != null && rects.length > 0 && graphics != null) {
+								final _fmSh = this.shader != null ? this.shader : graphics.shader;
+								if (_fmSh != null && !(colored || hasColorOffsets)) {
+									if (_fmSh.colorMultiplier != null) _fmSh.colorMultiplier.value = null;
+									if (_fmSh.colorOffset != null) _fmSh.colorOffset.value = null;
+								}
+							}
+							#end
+							$origExpr;
+						};
+					default:
+				}
+			}
+		}
 
 		return fields;
 	}
