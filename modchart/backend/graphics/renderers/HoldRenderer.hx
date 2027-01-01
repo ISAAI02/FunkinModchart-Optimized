@@ -93,6 +93,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	var _rotXID:Int;
 	var _rotYID:Int;
 	var _rotZID:Int;
+	var _straightID:Int;
 
 	public function new(parent:PlayField) {
 		super(parent);
@@ -106,6 +107,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			_rotXID = parent.modifiers.__findID('holdRotateX');
 			_rotYID = parent.modifiers.__findID('holdRotateY');
 			_rotZID = parent.modifiers.__findID('holdRotateZ');
+			_straightID = parent.modifiers.__findID('straightHolds');
 		}
 	}
 
@@ -295,12 +297,14 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	private var __rotateY:Float = 0;
 	private var __rotateZ:Float = 0;
 	private var __dizzy:Float = 0;
+	private var __straight:Float = 0;
 	private var __hasParentOutput:Bool = false;
 	private var __centered2:Float = 0;
 
 	var __lastLong:Float = 0;
 	var __lastC2:Float = 0;
 	var __lastDizzy:Float = 0;
+	var __lastStraight:Float = 0;
 
 	var __lastRX:Float = 0;
 	var __lastRY:Float = 0;
@@ -383,6 +387,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			__rotateX = canUseLast ? __lastRX : (__lastRX = mods.__getUnsafe(_rotXID, player));
 			__rotateY = canUseLast ? __lastRY : (__lastRY = mods.__getUnsafe(_rotYID, player));
 			__rotateZ = canUseLast ? __lastRZ : (__lastRZ = mods.__getUnsafe(_rotZID, player));
+			__straight = canUseLast ? __lastStraight : (__lastStraight = mods.__getUnsafe(_straightID, player));
 		}
 		__lastPlayer = player;
 
@@ -430,12 +435,56 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		fillArrowParams(__holdParamsA, itemHitTime, songPos, timeC2, lane, player, isHitten, 0);
 		evalHoldSegmentInto(__holdBasePos, __holdParamsA, seg1, parentTime, parentDistance);
 
+		final straightAmt = __straight < 0 ? 0.0 : (__straight > 1 ? 1.0 : __straight);
+		final startOX = seg1.origin.x;
+		final startOY = seg1.origin.y;
+		final startOZ = seg1.curZ;
+		var endOX = startOX;
+		var endOY = startOY;
+		var endOZ = startOZ;
+		final useStraight = straightAmt > 0 && HOLD_SUBDIVISIONS > 1;
+		final fullStraight = straightAmt >= 1.0 && HOLD_SUBDIVISIONS > 1;
+		if (useStraight) {
+			fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, holdTimeInterval * HOLD_SUBDIVISIONS);
+			evalHoldSegmentInto(__holdBasePos, __holdParamsB, _segScratch, parentTime, parentDistance);
+			endOX = _segScratch.origin.x;
+			endOY = _segScratch.origin.y;
+			endOZ = _segScratch.curZ;
+		}
+		final invSubs = 1.0 / HOLD_SUBDIVISIONS;
+
 		for (subIndex in 0...HOLD_SUBDIVISIONS) {
 			final holdTimeProgress = holdTimeInterval * subIndex * timeScale;
 			final nextOffset = holdTimeProgress + (holdTimeInterval * timeScale);
 
-			fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, nextOffset);
-			evalHoldSegmentInto(__holdBasePos, __holdParamsB, seg2, parentTime, parentDistance);
+			if (fullStraight && !(subIndex == 0 && isHoldEnd && Config.PREVENT_SCALED_HOLD_END)) {
+				final t = (subIndex + 1) * invSubs;
+				seg2.origin.setTo(startOX + (endOX - startOX) * t, startOY + (endOY - startOY) * t, 0);
+				seg2.curZ = startOZ + (endOZ - startOZ) * t;
+				seg2.zScale = seg2.curZ != 0 ? (1.0 / seg2.curZ) : 1.0;
+				seg2.alpha = seg1.alpha;
+				seg2.glow = seg1.glow;
+				seg2.glowR = seg1.glowR;
+				seg2.glowG = seg1.glowG;
+				seg2.glowB = seg1.glowB;
+				seg2.depth = (seg2.curZ - 1.0) * 1000.0;
+				seg2.visAngleY = seg1.visAngleY;
+				seg2.visSkewX = seg1.visSkewX;
+				seg2.visSkewY = seg1.visSkewY;
+				seg2.visScaleX = seg1.visScaleX;
+				seg2.visScaleY = seg1.visScaleY;
+				seg2.clipped = false;
+			} else {
+				fillArrowParams(__holdParamsB, itemHitTime, songPos, timeC2, lane, player, isHitten, nextOffset);
+				evalHoldSegmentInto(__holdBasePos, __holdParamsB, seg2, parentTime, parentDistance);
+				if (useStraight) {
+					final t = (subIndex + 1) * invSubs;
+					final lx = startOX + (endOX - startOX) * t;
+					final ly = startOY + (endOY - startOY) * t;
+					seg2.origin.x += (lx - seg2.origin.x) * straightAmt;
+					seg2.origin.y += (ly - seg2.origin.y) * straightAmt;
+				}
+			}
 
 			if (subIndex == 0) {
 				item._z = seg1.depth;
