@@ -305,6 +305,8 @@ final class Manager extends FlxBasic {
 	 * Destroys all playfields and cleans up.
 	 */
 	override function destroy():Void {
+		if (instance == this) instance = null;
+
 		super.destroy();
 
 		Adapter.instance.onModchartingDispose();
