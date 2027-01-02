@@ -139,8 +139,24 @@ class Macro {
 	public static function buildFlxDrawTrianglesItem():Array<Field> {
 		var fields = Context.getBuildFields();
 
-		// Patch render() to clear stale colorMultiplier/colorOffset arrays on shared FlxShader
-		// instances (prevents ANGLE D3D11 GL_INVALID_OPERATION attribute buffer overflow on Xbox UWP)
+		// Add persistent grow-only unit colorMultiplier/colorOffset arrays (avoids per-frame alloc/fill
+		// and avoids toggling gl.disableVertexAttribArray / gl.vertexAttrib4f on ANGLE D3D11 for uncolored
+		// triangle batches like ArrowRenderer, matching HoldRenderer/NoteSplash which stay visible).
+		fields.push({
+			name: '_fmUnitCM',
+			pos: Context.currentPos(),
+			access: [APrivate],
+			kind: FieldType.FVar(macro :Array<Float>, macro null)
+		});
+		fields.push({
+			name: '_fmUnitCO',
+			pos: Context.currentPos(),
+			access: [APrivate],
+			kind: FieldType.FVar(macro :Array<Float>, macro null)
+		});
+
+		// Patch render() to keep valid full-length colorMultiplier/colorOffset arrays on shared FlxShader
+		// instances (prevents ANGLE D3D11 GL_INVALID_OPERATION / vertexAttrib4f glitches on Xbox UWP)
 		// and patch addTriangles() to pre-cull before appending vertex attributes (fixes Flixel 5.6.1
 		// quadratic numTriangles growth and culling alpha/color desync across all targets).
 		for (f in fields) {
@@ -153,11 +169,32 @@ class Macro {
 							if (indices != null && indices.length > 0 && graphics != null) {
 								final _fmSh = this.shader != null ? this.shader : graphics.shader;
 								if (_fmSh != null) {
+									final _fmNeed = indices.length * 4;
 									if (!(colored || hasColorOffsets)) {
+										#if (flixel < "6.0.0")
+										if (_fmUnitCM == null) _fmUnitCM = [];
+										if (_fmUnitCO == null) _fmUnitCO = [];
+										if (_fmUnitCM.length < _fmNeed) {
+											var _fmU = _fmUnitCM.length;
+											_fmUnitCM.resize(_fmNeed);
+											while (_fmU < _fmNeed) {
+												_fmUnitCM[_fmU++] = 1.0;
+											}
+										}
+										if (_fmUnitCO.length < _fmNeed) {
+											var _fmV = _fmUnitCO.length;
+											_fmUnitCO.resize(_fmNeed);
+											while (_fmV < _fmNeed) {
+												_fmUnitCO[_fmV++] = 0.0;
+											}
+										}
+										if (_fmSh.colorMultiplier != null) _fmSh.colorMultiplier.value = _fmUnitCM;
+										if (_fmSh.colorOffset != null) _fmSh.colorOffset.value = _fmUnitCO;
+										#else
 										if (_fmSh.colorMultiplier != null) _fmSh.colorMultiplier.value = null;
 										if (_fmSh.colorOffset != null) _fmSh.colorOffset.value = null;
+										#end
 									} else {
-										final _fmNeed = indices.length * 4;
 										if (colorMultipliers == null) colorMultipliers = [];
 										if (colorOffsets == null) colorOffsets = [];
 										if (colorMultipliers.length < _fmNeed) {

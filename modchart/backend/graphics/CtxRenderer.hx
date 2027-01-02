@@ -46,6 +46,7 @@ class CtxRenderer {
 		holdSubdivisions: 4
 	};
 
+	public static inline final FM_BUILD_TAG:String = "unit-cm-co-v1";
 	public static var adaptiveMaxSubdivisions:Int = 4;
 
 	var __fpsSum:Float = 0;
